@@ -44,6 +44,9 @@ export const FeesView: React.FC<FeesViewProps> = ({
     );
   }, [fees]);
 
+  const totalBilled = totals.paid + totals.pending + totals.overdue;
+  const collectionPct = totalBilled > 0 ? Math.round((totals.paid / totalBilled) * 100) : 0;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formState.studentId) return;
@@ -67,7 +70,18 @@ export const FeesView: React.FC<FeesViewProps> = ({
             Tuition &amp; Fee Ledger
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Collected <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">${totals.paid.toLocaleString()}</span> · Pending <span className="font-mono tabular-nums text-amber-700 dark:text-amber-400">${totals.pending.toLocaleString()}</span> · Overdue <span className="font-mono tabular-nums text-rose-700 dark:text-rose-400">${totals.overdue.toLocaleString()}</span>
+            Collected{' '}
+            <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+              ${totals.paid.toLocaleString()}
+            </span>{' '}
+            · Pending{' '}
+            <span className="font-mono tabular-nums text-amber-700 dark:text-amber-400">
+              ${totals.pending.toLocaleString()}
+            </span>{' '}
+            · Overdue{' '}
+            <span className="font-mono tabular-nums text-rose-700 dark:text-rose-400">
+              ${totals.overdue.toLocaleString()}
+            </span>
           </p>
         </div>
 
@@ -79,6 +93,24 @@ export const FeesView: React.FC<FeesViewProps> = ({
           <Plus className="h-4 w-4" />
           Issue Invoice
         </button>
+      </div>
+
+      {/* Collection Progress Strip */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-slate-700 dark:text-slate-300">
+            Fall 2026 Tuition Collection Progress
+          </span>
+          <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+            {collectionPct}% collected (${totals.paid.toLocaleString()} / ${totalBilled.toLocaleString()})
+          </span>
+        </div>
+        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div
+            className="h-full rounded-full bg-indigo-600 transition-all duration-200 dark:bg-indigo-500"
+            style={{ width: `${collectionPct}%` }}
+          />
+        </div>
       </div>
 
       <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
@@ -172,7 +204,7 @@ export const FeesView: React.FC<FeesViewProps> = ({
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">

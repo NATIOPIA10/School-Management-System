@@ -44,6 +44,15 @@ export const GradesView: React.FC<GradesViewProps> = ({
     });
   }, [grades, query, studentMap]);
 
+  const classAverage = useMemo(() => {
+    if (filtered.length === 0) return 0;
+    const sum = filtered.reduce(
+      (acc, r) => acc + r.midterm * 0.3 + r.finalExam * 0.4 + r.coursework * 0.3,
+      0
+    );
+    return sum / filtered.length;
+  }, [filtered]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -52,7 +61,10 @@ export const GradesView: React.FC<GradesViewProps> = ({
             Academic Gradebook
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Weighted formula: 30% Midterm · 40% Final Exam · 30% Coursework
+            Weighted formula: 30% Midterm · 40% Final Exam · 30% Coursework · Cohort average{' '}
+            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              {classAverage.toFixed(1)}%
+            </span>
           </p>
         </div>
 
@@ -156,8 +168,16 @@ export const GradesView: React.FC<GradesViewProps> = ({
                         className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
                       />
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                      {weighted.toFixed(1)}%
+                    <td className="px-4 py-3 text-right">
+                      <div className="font-mono text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                        {weighted.toFixed(1)}%
+                      </div>
+                      <div className="mt-1 ml-auto h-1 w-14 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div
+                          className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
+                          style={{ width: `${Math.min(100, weighted)}%` }}
+                        />
+                      </div>
                     </td>
                     <td className="px-6 py-3 text-right font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                       {letter}

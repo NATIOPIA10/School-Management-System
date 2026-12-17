@@ -1,9 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Plus, Search, Trash2, X } from 'lucide-react';
-import { Student, StudentStatus } from '../types/school';
+import { Download, Mail, Phone, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  AttendanceRecord,
+  FeeInvoice,
+  GradeRecord,
+  Student,
+  StudentStatus,
+} from '../types/school';
 
 interface StudentsViewProps {
   students: Student[];
+  grades: GradeRecord[];
+  fees: FeeInvoice[];
+  attendance: AttendanceRecord[];
   onAddStudent: (student: Omit<Student, 'id'>) => void;
   onUpdateStatus: (id: string, status: StudentStatus) => void;
   onDeleteStudent: (id: string) => void;
@@ -13,8 +22,17 @@ interface StudentsViewProps {
 
 const GRADE_FILTERS = ['All', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'] as const;
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export const StudentsView: React.FC<StudentsViewProps> = ({
   students,
+  grades,
+  fees,
+  attendance,
   onAddStudent,
   onUpdateStatus,
   onDeleteStudent,
@@ -23,6 +41,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState<string>('All');
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [formState, setFormState] = useState({
     fullName: '',
     email: '',
@@ -46,6 +65,29 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       return matchesGrade && matchesQuery;
     });
   }, [students, gradeFilter, query]);
+
+  const selectedStudent = useMemo(
+    () => students.find((s) => s.id === selectedStudentId) ?? null,
+    [students, selectedStudentId]
+  );
+
+  const selectedGrades = useMemo(
+    () => (selectedStudent ? grades.filter((g) => g.studentId === selectedStudent.id) : []),
+    [grades, selectedStudent]
+  );
+
+  const selectedFees = useMemo(
+    () => (selectedStudent ? fees.filter((f) => f.studentId === selectedStudent.id) : []),
+    [fees, selectedStudent]
+  );
+
+  const selectedAttendance = useMemo(
+    () =>
+      selectedStudent
+        ? attendance.filter((a) => a.studentId === selectedStudent.id)
+        : [],
+    [attendance, selectedStudent]
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,7 +164,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             Student Directory
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Showing {filtered.length} of {students.length} enrolled students
+            Showing {filtered.length} of {students.length} enrolled students · Click any row for full profile
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
@@ -147,7 +189,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
       {/* Filter Toolbar */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
           {GRADE_FILTERS.map((grade) => (
             <button
               key={grade}
@@ -216,24 +258,34 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 {filtered.map((stu) => (
                   <tr
                     key={stu.id}
-                    className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    onClick={() => setSelectedStudentId(stu.id)}
+                    className="cursor-pointer transition-colors hover:bg-slate-50/90 dark:hover:bg-slate-800/50"
                   >
                     <td className="px-6 py-3 font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                       {stu.studentCode}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">
-                        {stu.fullName}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {stu.email}
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-display text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          {getInitials(stu.fullName)}
+                        </div>
+                        <div>
+                          <div className="font-medium text-slate-900 dark:text-slate-100">
+                            {stu.fullName}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            {stu.email}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
                       {stu.gradeLevel} · {stu.section}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="text-slate-800 dark:text-slate-200">{stu.guardianName}</div>
+                      <div className="text-slate-800 dark:text-slate-200">
+                        {stu.guardianName}
+                      </div>
                       <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
                         {stu.guardianPhone}
                       </div>
@@ -244,7 +296,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
                       {stu.attendanceRate.toFixed(1)}%
                     </td>
-                    <td className="px-4 py-3">
+                    <td
+                      className="px-4 py-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <select
                         aria-label={`Status for ${stu.fullName}`}
                         value={stu.status}
@@ -264,10 +319,18 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                         <option value="Graduated">Graduated</option>
                       </select>
                     </td>
-                    <td className="px-6 py-3 text-right">
+                    <td
+                      className="px-6 py-3 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
-                        onClick={() => onDeleteStudent(stu.id)}
+                        onClick={() => {
+                          if (selectedStudentId === stu.id) {
+                            setSelectedStudentId(null);
+                          }
+                          onDeleteStudent(stu.id);
+                        }}
                         aria-label={`Remove ${stu.fullName}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                       >
@@ -282,9 +345,161 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         )}
       </div>
 
+      {/* Student Profile Slide-Over Drawer */}
+      {selectedStudent && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"
+            onClick={() => setSelectedStudentId(null)}
+          />
+          <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600 font-display text-sm font-semibold text-white">
+                  {getInitials(selectedStudent.fullName)}
+                </div>
+                <div>
+                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {selectedStudent.fullName}
+                  </h2>
+                  <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                    {selectedStudent.studentCode} · {selectedStudent.gradeLevel} ({selectedStudent.section})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedStudentId(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-6 overflow-y-auto p-6">
+              {/* Academic Metrics */}
+              <div className="grid grid-cols-3 gap-3 border-b border-slate-100 pb-5 dark:border-slate-800">
+                <div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Term GPA</div>
+                  <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {selectedStudent.gpa.toFixed(2)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Attendance</div>
+                  <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {selectedStudent.attendanceRate.toFixed(1)}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">Status</div>
+                  <div
+                    className={`mt-1 text-sm font-semibold ${
+                      selectedStudent.status === 'Active'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-amber-700 dark:text-amber-400'
+                    }`}
+                  >
+                    {selectedStudent.status}
+                  </div>
+                </div>
+              </div>
+
+              {/* Contact & Guardian */}
+              <div className="space-y-2.5 border-b border-slate-100 pb-5 dark:border-slate-800">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Contact &amp; Guardian
+                </h3>
+                <div className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                  <Mail className="h-4 w-4 text-slate-400" />
+                  <span>{selectedStudent.email}</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                  <Phone className="h-4 w-4 text-slate-400" />
+                  <span>
+                    {selectedStudent.guardianName} ·{' '}
+                    <span className="font-mono text-xs">{selectedStudent.guardianPhone}</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Gradebook Snapshot */}
+              <div className="space-y-2.5 border-b border-slate-100 pb-5 dark:border-slate-800">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Coursework &amp; Grades
+                </h3>
+                {selectedGrades.length === 0 ? (
+                  <p className="text-xs text-slate-500">No term grades posted yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {selectedGrades.map((g) => {
+                      const avg = g.midterm * 0.3 + g.finalExam * 0.4 + g.coursework * 0.3;
+                      return (
+                        <div
+                          key={g.id}
+                          className="flex items-center justify-between text-sm"
+                        >
+                          <span className="text-slate-700 dark:text-slate-300">
+                            {g.subject}
+                          </span>
+                          <span className="font-mono text-xs font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">
+                            {avg.toFixed(1)}%
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Attendance & Tuition */}
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Tuition &amp; Recent Check-ins
+                </h3>
+                {selectedFees.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex items-center justify-between text-sm"
+                  >
+                    <span className="font-mono text-xs text-slate-600 dark:text-slate-300">
+                      {inv.invoiceNumber} · ${inv.amount.toLocaleString()}
+                    </span>
+                    <span
+                      className={`text-xs font-medium ${
+                        inv.status === 'Paid'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : inv.status === 'Pending'
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {inv.status}
+                    </span>
+                  </div>
+                ))}
+                {selectedAttendance.map((att) => (
+                  <div
+                    key={att.id}
+                    className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400"
+                  >
+                    <span className="font-mono">
+                      {att.date} · {att.classCode}
+                    </span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      {att.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Add Student Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -367,7 +582,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     max="4"
                     value={formState.gpa}
                     onChange={(e) => setFormState({ ...formState, gpa: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
               </div>

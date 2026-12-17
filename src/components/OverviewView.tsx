@@ -1,5 +1,14 @@
-import React from 'react';
-import { ArrowUpRight, Calendar, Clock, Download, Plus } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowUpRight,
+  Calendar,
+  CalendarCheck,
+  Clock,
+  CreditCard,
+  Download,
+  GraduationCap,
+  Users,
+} from 'lucide-react';
 import { NavSection, SchoolDatabase } from '../types/school';
 
 interface OverviewViewProps {
@@ -9,11 +18,11 @@ interface OverviewViewProps {
 }
 
 const WEEKLY_ATTENDANCE = [
-  { day: 'Mon', rate: 96.2, present: 184 },
-  { day: 'Tue', rate: 95.8, present: 183 },
-  { day: 'Wed', rate: 97.4, present: 186 },
-  { day: 'Thu', rate: 94.9, present: 181 },
-  { day: 'Fri', rate: 96.8, present: 185 },
+  { day: 'Mon', fullDate: 'Dec 12', rate: 96.2, present: 184, total: 191 },
+  { day: 'Tue', fullDate: 'Dec 13', rate: 95.8, present: 183, total: 191 },
+  { day: 'Wed', fullDate: 'Dec 14', rate: 97.4, present: 186, total: 191 },
+  { day: 'Thu', fullDate: 'Dec 15', rate: 94.9, present: 181, total: 191 },
+  { day: 'Fri', fullDate: 'Dec 16', rate: 96.8, present: 185, total: 191 },
 ];
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -21,6 +30,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onNavigate,
   onOpenEnrollModal,
 }) => {
+  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
+
   const activeStudents = db.students.filter((s) => s.status === 'Active').length;
   const avgAttendance =
     db.students.length > 0
@@ -38,8 +49,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     .filter((f) => f.status !== 'Paid')
     .reduce((sum, f) => sum + f.amount, 0);
 
+  const gradeDistribution = useMemo(() => {
+    const grades = ['Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
+    const total = Math.max(1, db.students.length);
+    return grades.map((grade) => {
+      const count = db.students.filter((s) => s.gradeLevel === grade).length;
+      return {
+        grade,
+        count,
+        percent: Math.round((count / total) * 100),
+      };
+    });
+  }, [db.students]);
+
   const studentMap = new Map(db.students.map((s) => [s.id, s]));
   const teacherMap = new Map(db.teachers.map((t) => [t.id, t]));
+
+  const activeDayDetail =
+    WEEKLY_ATTENDANCE.find((d) => d.day === hoveredDay) ??
+    WEEKLY_ATTENDANCE[WEEKLY_ATTENDANCE.length - 1];
 
   const handleExportSummary = () => {
     const rows = [
@@ -87,19 +115,28 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             onClick={onOpenEnrollModal}
             className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 whitespace-nowrap shrink-0"
           >
-            <Plus className="h-4 w-4" />
             Enroll Student
+            <ArrowUpRight className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {/* 4-Column KPI Strip */}
+      {/* 4-Column Interactive KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Total Enrollment
-          </p>
-          <div className="mt-2 flex items-baseline justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate('students')}
+          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Total Enrollment
+            </span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
+              <Users className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-3 flex items-baseline justify-between">
             <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
               {db.students.length}
             </span>
@@ -108,32 +145,54 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Avg GPA <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">{avgGpa.toFixed(2)}</span> across 4 grades
+            Avg GPA{' '}
+            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+              {avgGpa.toFixed(2)}
+            </span>{' '}
+            across 4 grade levels
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Term Attendance Rate
-          </p>
-          <div className="mt-2 flex items-baseline justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate('attendance')}
+          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Term Attendance Rate
+            </span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
+              <CalendarCheck className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-3 flex items-baseline justify-between">
             <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
               {avgAttendance.toFixed(1)}%
             </span>
             <span className="text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
-              +1.2% vs Oct
+              +1.2% vs Nov
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Target benchmark 95.0%
+            Above 95.0% institutional target
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Faculty &amp; Classes
-          </p>
-          <div className="mt-2 flex items-baseline justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate('teachers')}
+          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Faculty &amp; Sections
+            </span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
+              <GraduationCap className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-3 flex items-baseline justify-between">
             <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
               {db.teachers.length}
             </span>
@@ -142,15 +201,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {db.teachers.filter((t) => t.status === 'Active').length} teaching · {db.teachers.filter((t) => t.status === 'Sabbatical').length} sabbatical
+            {db.teachers.filter((t) => t.status === 'Active').length} teaching ·{' '}
+            {db.teachers.filter((t) => t.status === 'Sabbatical').length} sabbatical
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Tuition Collected
-          </p>
-          <div className="mt-2 flex items-baseline justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate('fees')}
+          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Tuition Collected
+            </span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
+              <CreditCard className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-3 flex items-baseline justify-between">
             <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
               ${totalCollected.toLocaleString()}
             </span>
@@ -161,20 +230,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             {db.fees.filter((f) => f.status === 'Paid').length} of {db.fees.length} invoices settled
           </p>
-        </div>
+        </button>
       </div>
 
-      {/* Main Split: Attendance Chart + Upcoming Calendar */}
+      {/* Main Split: Interactive Attendance Chart + Cohort Breakdown & Calendar */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Weekly Attendance Bar Chart */}
         <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Weekly Attendance Distribution
+                Weekly Attendance Trend
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Daily check-in completion across all active homerooms
+                {activeDayDetail.day} ({activeDayDetail.fullDate}) ·{' '}
+                <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                  {activeDayDetail.present}/{activeDayDetail.total}
+                </span>{' '}
+                present ({activeDayDetail.rate.toFixed(1)}%)
               </p>
             </div>
             <button
@@ -182,31 +254,79 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={() => onNavigate('attendance')}
               className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap shrink-0"
             >
-              Mark Attendance
+              Open Register
               <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="mt-6 grid grid-cols-5 items-end gap-4 pt-4">
+          <div className="mt-6 grid grid-cols-5 items-end gap-4">
             {WEEKLY_ATTENDANCE.map((item) => {
-              const barHeight = Math.max(40, Math.round((item.rate - 80) * 8));
+              const barHeight = Math.max(48, Math.round((item.rate - 85) * 11));
+              const isSelected = activeDayDetail.day === item.day;
               return (
-                <div key={item.day} className="flex flex-col items-center gap-2">
-                  <span className="font-mono text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300">
+                <button
+                  key={item.day}
+                  type="button"
+                  onMouseEnter={() => setHoveredDay(item.day)}
+                  onFocus={() => setHoveredDay(item.day)}
+                  onClick={() => setHoveredDay(item.day)}
+                  className="group flex flex-col items-center gap-2 focus:outline-none"
+                >
+                  <span
+                    className={`font-mono text-xs font-medium tabular-nums transition-colors ${
+                      isSelected
+                        ? 'text-indigo-600 dark:text-indigo-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
                     {item.rate.toFixed(1)}%
                   </span>
-                  <div className="flex h-40 w-full max-w-[56px] items-end rounded-lg bg-slate-100 p-1 dark:bg-slate-800/70">
+                  <div className="flex h-40 w-full max-w-[60px] items-end rounded-lg bg-slate-100 p-1.5 dark:bg-slate-800/70">
                     <div
-                      className="w-full rounded-md bg-indigo-600 transition-all dark:bg-indigo-500"
+                      className={`w-full rounded-md transition-all duration-150 ${
+                        isSelected
+                          ? 'bg-indigo-600 dark:bg-indigo-500'
+                          : 'bg-indigo-500/60 group-hover:bg-indigo-600 dark:bg-indigo-500/50'
+                      }`}
                       style={{ height: `${barHeight}px` }}
                     />
                   </div>
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
                     {item.day}
                   </span>
-                </div>
+                </button>
               );
             })}
+          </div>
+
+          {/* Grade Cohort Breakdown */}
+          <div className="mt-8 border-t border-slate-100 pt-5 dark:border-slate-800">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                Enrollment by Grade Level
+              </span>
+              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {db.students.length} total
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {gradeDistribution.map((g) => (
+                <div key={g.grade} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-600 dark:text-slate-300">{g.grade}</span>
+                    <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                      {g.count}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
+                      style={{ width: `${Math.max(8, g.percent)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -230,7 +350,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </p>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <Clock className="h-3 w-3 shrink-0" />
-                  <span>{evt.time} · {evt.location}</span>
+                  <span>
+                    {evt.time} · {evt.location}
+                  </span>
                 </p>
               </div>
             ))}
@@ -260,12 +382,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <th className="px-6 py-3">Course</th>
                   <th className="px-4 py-3">Instructor</th>
                   <th className="px-4 py-3">Schedule</th>
-                  <th className="px-6 py-3 text-right">Seats</th>
+                  <th className="px-6 py-3 text-right">Capacity</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {db.classes.map((cls) => {
                   const teacher = teacherMap.get(cls.teacherId);
+                  const fillPct = Math.round((cls.enrolledCount / cls.capacity) * 100);
                   return (
                     <tr
                       key={cls.id}
@@ -285,8 +408,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
                         {cls.schedule}
                       </td>
-                      <td className="px-6 py-3 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
-                        {cls.enrolledCount}/{cls.capacity}
+                      <td className="px-6 py-3 text-right">
+                        <div className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
+                          {cls.enrolledCount}/{cls.capacity}
+                        </div>
+                        <div className="mt-1 ml-auto h-1 w-14 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
+                            style={{ width: `${fillPct}%` }}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );

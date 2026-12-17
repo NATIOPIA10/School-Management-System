@@ -8,6 +8,13 @@ interface TeachersViewProps {
   onAddTeacher: (teacher: Omit<Teacher, 'id'>) => void;
 }
 
+function getInitials(name: string): string {
+  const cleaned = name.replace(/^(Dr\.|Prof\.)\s+/i, '').trim();
+  const parts = cleaned.split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export const TeachersView: React.FC<TeachersViewProps> = ({
   teachers,
   classes,
@@ -143,11 +150,18 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       {teacher.facultyCode}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">
-                        {teacher.fullName}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {teacher.email}
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-display text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          {getInitials(teacher.fullName)}
+                        </div>
+                        <div>
+                          <div className="font-medium text-slate-900 dark:text-slate-100">
+                            {teacher.fullName}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            {teacher.email}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
@@ -181,7 +195,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
