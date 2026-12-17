@@ -7,12 +7,42 @@ export type NavSection =
   | 'grades'
   | 'announcements'
   | 'fees'
-  | 'laragon';
+  | 'profiles';
+
+export type ActorRole = 'director' | 'teacher' | 'student' | 'parent';
+
+export interface ActiveActorSession {
+  role: ActorRole;
+  actorId: string;
+}
 
 export type StudentStatus = 'Active' | 'On Leave' | 'Graduated';
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Excused';
 export type FeeStatus = 'Paid' | 'Pending' | 'Overdue';
 export type SubjectColor = 'blue' | 'emerald' | 'violet' | 'amber';
+
+export interface DirectorProfile {
+  id: string;
+  staffCode: string;
+  fullName: string;
+  title: string;
+  email: string;
+  phone: string;
+  office: string;
+  bio: string;
+}
+
+export interface ParentProfile {
+  id: string;
+  parentCode: string;
+  fullName: string;
+  relationship: string;
+  email: string;
+  phone: string;
+  address: string;
+  studentIds: string[];
+  notes?: string;
+}
 
 export interface Student {
   id: string;
@@ -27,6 +57,7 @@ export interface Student {
   gpa: number;
   attendanceRate: number;
   status: StudentStatus;
+  bio?: string;
 }
 
 export interface Teacher {
@@ -39,6 +70,8 @@ export interface Teacher {
   phone: string;
   hireDate: string;
   status: 'Active' | 'Sabbatical';
+  office?: string;
+  bio?: string;
 }
 
 export interface SchoolClass {
@@ -106,6 +139,8 @@ export interface Announcement {
 }
 
 export interface SchoolDatabase {
+  director: DirectorProfile;
+  parents: ParentProfile[];
   students: Student[];
   teachers: Teacher[];
   classes: SchoolClass[];

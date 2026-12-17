@@ -24,22 +24,22 @@ const SUBJECT_STYLES: Record<
 > = {
   blue: {
     solidIcon: 'bg-emerald-700 text-white',
-    softIcon: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400',
+    softIcon: 'bg-emerald-50 text-emerald-700 dark:bg-[#23302C] dark:text-emerald-400',
     bar: 'bg-emerald-700 dark:bg-emerald-500',
   },
   emerald: {
     solidIcon: 'bg-emerald-600 text-white',
-    softIcon: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
+    softIcon: 'bg-emerald-50 text-emerald-600 dark:bg-[#23302C] dark:text-emerald-400',
     bar: 'bg-emerald-600 dark:bg-emerald-400',
   },
   violet: {
     solidIcon: 'bg-teal-700 text-white',
-    softIcon: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400',
-    bar: 'bg-teal-700 dark:bg-teal-500',
+    softIcon: 'bg-teal-50 text-teal-700 dark:bg-[#23302C] dark:text-teal-400',
+    bar: 'bg-teal-700 dark:bg-teal-400',
   },
   amber: {
     solidIcon: 'bg-emerald-800 text-white',
-    softIcon: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+    softIcon: 'bg-emerald-50 text-emerald-800 dark:bg-[#23302C] dark:text-emerald-300',
     bar: 'bg-emerald-800 dark:bg-emerald-500',
   },
 };
@@ -82,92 +82,92 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
         <button
           type="button"
           onClick={() => onNavigate('students')}
-          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-slate-900"
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 text-left transition-colors hover:border-emerald-300 dark:border-[#2B3B36] dark:bg-[#1B2623] dark:hover:border-[#3A5049]"
         >
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
               <Users className="h-5 w-5" />
             </div>
             <div>
-              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-[#E6ECE9]">
                 {db.students.length}
               </div>
-              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Students Enrolled
+              <div className="text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                Total Students
               </div>
             </div>
           </div>
           <div className="mt-4 text-xs font-medium text-emerald-700 group-hover:underline dark:text-emerald-400">
-            View roster
+            Open student list
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('attendance')}
-          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-[#EEF9F3] p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-emerald-950/30"
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-[#EEF9F3] p-5 text-left transition-colors hover:border-emerald-300 dark:border-[#2B3B36] dark:bg-[#172621] dark:hover:border-[#3A5049]"
         >
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
               <CalendarCheck className="h-5 w-5" />
             </div>
             <div>
-              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-[#E6ECE9]">
                 {avgAttendance.toFixed(1)}%
               </div>
-              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Daily Attendance
+              <div className="text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                Average Attendance
               </div>
             </div>
           </div>
           <div className="mt-4 text-xs font-medium text-emerald-800 group-hover:underline dark:text-emerald-400">
-            Open register
+            Take attendance
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('fees')}
-          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-slate-900"
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 text-left transition-colors hover:border-emerald-300 dark:border-[#2B3B36] dark:bg-[#1B2623] dark:hover:border-[#3A5049]"
         >
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white shadow-xs">
               <CreditCard className="h-5 w-5" />
             </div>
             <div>
-              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-[#E6ECE9]">
                 {pendingInvoices}
               </div>
-              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Tuition Invoices Due
+              <div className="text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                Unpaid Fee Bills
               </div>
             </div>
           </div>
           <div className="mt-4 text-xs font-medium text-teal-700 group-hover:underline dark:text-teal-400">
-            Review ledger
+            View school fees
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('grades')}
-          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-[#EEF9F3] p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-emerald-950/30"
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-[#EEF9F3] p-5 text-left transition-colors hover:border-emerald-300 dark:border-[#2B3B36] dark:bg-[#172621] dark:hover:border-[#3A5049]"
         >
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-xs">
               <Award className="h-5 w-5" />
             </div>
             <div>
-              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-[#E6ECE9]">
                 {Math.round(avgScore)}%
               </div>
-              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Average Term Score
+              <div className="text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                Average Exam Score
               </div>
             </div>
           </div>
           <div className="mt-4 text-xs font-medium text-emerald-800 group-hover:underline dark:text-emerald-400">
-            View gradebook
+            Open marks &amp; grades
           </div>
         </button>
       </div>
@@ -175,10 +175,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
       {/* Row 2: 2-Column Main Dashboard Split */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left Column: Active Courses & Curriculum Progress */}
-        <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Active Courses
+        <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-[#2B3B36] dark:bg-[#1B2623] lg:col-span-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#E6ECE9]">
+              Subjects &amp; Progress
             </h2>
             <button
               type="button"
@@ -189,7 +189,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
             </button>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-slate-100 dark:divide-[#2B3B36]">
             {db.classes.slice(0, 4).map((course) => {
               const style = SUBJECT_STYLES[course.color];
               const Icon = getSubjectIcon(course.color);
@@ -207,20 +207,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-[#E6ECE9]">
                       {course.name}
                     </div>
-                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-[#8FA49C]">
                       {course.gradeLevel}
                     </div>
                     <div className="mt-2.5 flex items-center gap-3">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-emerald-50 dark:bg-slate-800">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-emerald-50 dark:bg-[#23302C]">
                         <div
                           className={`h-full rounded-full ${style.bar}`}
                           style={{ width: `${course.progress}%` }}
                         />
                       </div>
-                      <span className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-[#D5E0DC]">
                         {course.progress}%
                       </span>
                     </div>
@@ -234,10 +234,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
         {/* Right Column: Stacked Today's Class Schedule + Recent Announcements */}
         <div className="flex flex-col gap-6 lg:col-span-7">
           {/* Today's Class Schedule */}
-          <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Today&apos;s Class Schedule
+          <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-[#2B3B36] dark:bg-[#1B2623]">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#E6ECE9]">
+                Today&apos;s Classes
               </h2>
               <button
                 type="button"
@@ -248,7 +248,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
               </button>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-[#2B3B36]">
               {db.classes.slice(0, 3).map((cls) => {
                 const style = SUBJECT_STYLES[cls.color];
                 const Icon = getSubjectIcon(cls.color);
@@ -266,26 +266,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
                         <Icon className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-[#E6ECE9]">
                           {cls.name}
                         </div>
-                        <div className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        <div className="truncate text-xs text-slate-500 dark:text-[#8FA49C]">
                           {cls.topic} · {teacher?.fullName ?? 'Faculty'}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-4 sm:justify-end shrink-0">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-[#8FA49C]">
                         <Calendar className="h-3.5 w-3.5 shrink-0" />
                         <span className="font-mono tabular-nums">{cls.timeSlot}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => onNavigate('attendance')}
-                        className="rounded-lg border border-emerald-200 bg-white px-3.5 py-1.5 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-600 hover:border-emerald-600 hover:text-white dark:border-slate-700 dark:bg-slate-900 dark:text-emerald-400 dark:hover:border-emerald-500 whitespace-nowrap shrink-0"
+                        className="rounded-lg border border-emerald-200 bg-white px-3.5 py-1.5 text-xs font-medium text-emerald-800 transition-colors hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-[#344640] dark:bg-[#23302C] dark:text-emerald-400 dark:hover:border-emerald-500 dark:hover:bg-emerald-600 dark:hover:text-white whitespace-nowrap shrink-0"
                       >
-                        Register
+                        Attendance
                       </button>
                     </div>
                   </div>
@@ -294,11 +294,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
             </div>
           </section>
 
-          {/* Recent Announcements */}
-          <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Recent Announcements
+          {/* Latest School Notices */}
+          <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-[#2B3B36] dark:bg-[#1B2623]">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#E6ECE9]">
+                Latest School Notices
               </h2>
               <button
                 type="button"
@@ -309,7 +309,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
               </button>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-[#2B3B36]">
               {db.announcements.slice(0, 2).map((ann) => (
                 <div
                   key={ann.id}
@@ -317,19 +317,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) =>
                   className="flex cursor-pointer flex-col gap-2 py-4 first:pt-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-[#23302C] dark:text-emerald-400">
                       <Megaphone className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-[#E6ECE9]">
                         {ann.title}
                       </div>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 line-clamp-1 text-xs text-slate-500 dark:text-[#8FA49C]">
                         {ann.message}
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono text-xs tabular-nums text-slate-400 shrink-0">
+                  <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-[#8FA49C] shrink-0">
                     {ann.date}
                   </span>
                 </div>

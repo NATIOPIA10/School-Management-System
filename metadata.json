@@ -1,6 +1,6 @@
 {
   "name": "Acadex — School Management System",
-  "description": "Modern school management system dashboard with student records, faculty, attendance, gradebook, fee ledger, and Laragon MySQL database integration.",
+  "description": "Easy-to-use Ethiopian school management system for student records, teachers, daily attendance, marks & grades, notices, and school fees in ETB.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

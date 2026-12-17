@@ -1,11 +1,18 @@
 <?php
 /**
  * Acadex School Management System — Laragon PDO Database Configuration
- * Place the `laragon/` folder inside C:\laragon\www\acadex\
+ * Place the `laragon/` folder inside C:\laragon\www\acadex-api\
  */
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: http://localhost:3000');
+
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if (preg_match('/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/', $origin)) {
+    header("Access-Control-Allow-Origin: {$origin}");
+} else {
+    header('Access-Control-Allow-Origin: http://localhost:3000');
+}
+
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 
