@@ -1,15 +1,18 @@
 export type NavSection =
   | 'overview'
+  | 'courses'
   | 'students'
   | 'teachers'
   | 'attendance'
   | 'grades'
+  | 'announcements'
   | 'fees'
   | 'laragon';
 
 export type StudentStatus = 'Active' | 'On Leave' | 'Graduated';
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Excused';
 export type FeeStatus = 'Paid' | 'Pending' | 'Overdue';
+export type SubjectColor = 'blue' | 'emerald' | 'violet' | 'amber';
 
 export interface Student {
   id: string;
@@ -42,12 +45,16 @@ export interface SchoolClass {
   id: string;
   code: string;
   name: string;
+  topic: string;
   gradeLevel: string;
   room: string;
   schedule: string;
+  timeSlot: string;
   teacherId: string;
   capacity: number;
   enrolledCount: number;
+  progress: number;
+  color: SubjectColor;
 }
 
 export interface AttendanceRecord {
@@ -89,6 +96,15 @@ export interface AcademicEvent {
   location: string;
 }
 
+export interface Announcement {
+  id: string;
+  title: string;
+  message: string;
+  date: string;
+  audience: string;
+  author: string;
+}
+
 export interface SchoolDatabase {
   students: Student[];
   teachers: Teacher[];
@@ -97,4 +113,5 @@ export interface SchoolDatabase {
   grades: GradeRecord[];
   fees: FeeInvoice[];
   events: AcademicEvent[];
+  announcements: Announcement[];
 }

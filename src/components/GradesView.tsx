@@ -75,7 +75,7 @@ export const GradesView: React.FC<GradesViewProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by student or subject..."
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
           />
         </div>
       </div>
@@ -131,7 +131,7 @@ export const GradesView: React.FC<GradesViewProps> = ({
                             Math.min(100, Math.max(0, Number(e.target.value) || 0))
                           )
                         }
-                        className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
+                        className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
                       />
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -148,7 +148,7 @@ export const GradesView: React.FC<GradesViewProps> = ({
                             Math.min(100, Math.max(0, Number(e.target.value) || 0))
                           )
                         }
-                        className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
+                        className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
                       />
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -165,7 +165,7 @@ export const GradesView: React.FC<GradesViewProps> = ({
                             Math.min(100, Math.max(0, Number(e.target.value) || 0))
                           )
                         }
-                        className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
+                        className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:text-slate-100"
                       />
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -174,12 +174,12 @@ export const GradesView: React.FC<GradesViewProps> = ({
                       </div>
                       <div className="mt-1 ml-auto h-1 w-14 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                         <div
-                          className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
+                          className="h-full rounded-full bg-emerald-600 dark:bg-emerald-500"
                           style={{ width: `${Math.min(100, weighted)}%` }}
                         />
                       </div>
                     </td>
-                    <td className="px-6 py-3 text-right font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    <td className="px-6 py-3 text-right font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                       {letter}
                     </td>
                   </tr>

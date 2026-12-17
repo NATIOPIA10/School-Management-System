@@ -1,492 +1,342 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
 import {
-  ArrowUpRight,
+  Award,
+  BookOpen,
   Calendar,
   CalendarCheck,
-  Clock,
+  Calculator,
+  Code2,
   CreditCard,
-  Download,
-  GraduationCap,
+  FlaskConical,
+  Megaphone,
   Users,
 } from 'lucide-react';
-import { NavSection, SchoolDatabase } from '../types/school';
+import { NavSection, SchoolDatabase, SubjectColor } from '../types/school';
 
 interface OverviewViewProps {
   db: SchoolDatabase;
   onNavigate: (section: NavSection) => void;
-  onOpenEnrollModal: () => void;
 }
 
-const WEEKLY_ATTENDANCE = [
-  { day: 'Mon', fullDate: 'Dec 12', rate: 96.2, present: 184, total: 191 },
-  { day: 'Tue', fullDate: 'Dec 13', rate: 95.8, present: 183, total: 191 },
-  { day: 'Wed', fullDate: 'Dec 14', rate: 97.4, present: 186, total: 191 },
-  { day: 'Thu', fullDate: 'Dec 15', rate: 94.9, present: 181, total: 191 },
-  { day: 'Fri', fullDate: 'Dec 16', rate: 96.8, present: 185, total: 191 },
-];
+const SUBJECT_STYLES: Record<
+  SubjectColor,
+  { solidIcon: string; softIcon: string; bar: string }
+> = {
+  blue: {
+    solidIcon: 'bg-emerald-700 text-white',
+    softIcon: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400',
+    bar: 'bg-emerald-700 dark:bg-emerald-500',
+  },
+  emerald: {
+    solidIcon: 'bg-emerald-600 text-white',
+    softIcon: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
+    bar: 'bg-emerald-600 dark:bg-emerald-400',
+  },
+  violet: {
+    solidIcon: 'bg-teal-700 text-white',
+    softIcon: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400',
+    bar: 'bg-teal-700 dark:bg-teal-500',
+  },
+  amber: {
+    solidIcon: 'bg-emerald-800 text-white',
+    softIcon: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+    bar: 'bg-emerald-800 dark:bg-emerald-500',
+  },
+};
 
-export const OverviewView: React.FC<OverviewViewProps> = ({
-  db,
-  onNavigate,
-  onOpenEnrollModal,
-}) => {
-  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
+function getSubjectIcon(color: SubjectColor) {
+  switch (color) {
+    case 'blue':
+      return Calculator;
+    case 'emerald':
+      return FlaskConical;
+    case 'violet':
+      return BookOpen;
+    case 'amber':
+      return Code2;
+  }
+}
 
-  const activeStudents = db.students.filter((s) => s.status === 'Active').length;
+export const OverviewView: React.FC<OverviewViewProps> = ({ db, onNavigate }) => {
   const avgAttendance =
     db.students.length > 0
       ? db.students.reduce((sum, s) => sum + s.attendanceRate, 0) / db.students.length
       : 0;
-  const avgGpa =
-    db.students.length > 0
-      ? db.students.reduce((sum, s) => sum + s.gpa, 0) / db.students.length
+
+  const avgScore =
+    db.grades.length > 0
+      ? db.grades.reduce(
+          (sum, g) => sum + g.midterm * 0.3 + g.finalExam * 0.4 + g.coursework * 0.3,
+          0
+        ) / db.grades.length
       : 0;
 
-  const totalCollected = db.fees
-    .filter((f) => f.status === 'Paid')
-    .reduce((sum, f) => sum + f.amount, 0);
-  const totalOutstanding = db.fees
-    .filter((f) => f.status !== 'Paid')
-    .reduce((sum, f) => sum + f.amount, 0);
+  const pendingInvoices = db.fees.filter((f) => f.status !== 'Paid').length;
 
-  const gradeDistribution = useMemo(() => {
-    const grades = ['Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
-    const total = Math.max(1, db.students.length);
-    return grades.map((grade) => {
-      const count = db.students.filter((s) => s.gradeLevel === grade).length;
-      return {
-        grade,
-        count,
-        percent: Math.round((count / total) * 100),
-      };
-    });
-  }, [db.students]);
-
-  const studentMap = new Map(db.students.map((s) => [s.id, s]));
   const teacherMap = new Map(db.teachers.map((t) => [t.id, t]));
 
-  const activeDayDetail =
-    WEEKLY_ATTENDANCE.find((d) => d.day === hoveredDay) ??
-    WEEKLY_ATTENDANCE[WEEKLY_ATTENDANCE.length - 1];
-
-  const handleExportSummary = () => {
-    const rows = [
-      ['Metric', 'Value'],
-      ['Total Students', String(db.students.length)],
-      ['Active Students', String(activeStudents)],
-      ['Average Attendance', `${avgAttendance.toFixed(1)}%`],
-      ['Average GPA', avgGpa.toFixed(2)],
-      ['Collected Tuition', `$${totalCollected}`],
-      ['Outstanding Tuition', `$${totalOutstanding}`],
-    ];
-    const csv = rows.map((r) => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'acadex-term-summary.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
-    <div className="space-y-8">
-      {/* Page Intro + Primary Actions */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-            Academic Term Overview
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Fall 2026 semester operations · {db.students.length} enrolled records · {db.classes.length} active sections
-          </p>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={handleExportSummary}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
-          >
-            <Download className="h-4 w-4" />
-            Export Summary
-          </button>
-          <button
-            type="button"
-            onClick={onOpenEnrollModal}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 whitespace-nowrap shrink-0"
-          >
-            Enroll Student
-            <ArrowUpRight className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* 4-Column Interactive KPI Strip */}
+    <div className="space-y-6">
+      {/* Row 1: 4 Green & White Academic KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <button
           type="button"
           onClick={() => onNavigate('students')}
-          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-slate-900"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Total Enrollment
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
-              <Users className="h-4 w-4" />
-            </span>
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                {db.students.length}
+              </div>
+              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Students Enrolled
+              </div>
+            </div>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-              {db.students.length}
-            </span>
-            <span className="text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
-              {activeStudents} Active
-            </span>
+          <div className="mt-4 text-xs font-medium text-emerald-700 group-hover:underline dark:text-emerald-400">
+            View roster
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Avg GPA{' '}
-            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-              {avgGpa.toFixed(2)}
-            </span>{' '}
-            across 4 grade levels
-          </p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('attendance')}
-          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-[#EEF9F3] p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-emerald-950/30"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Term Attendance Rate
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
-              <CalendarCheck className="h-4 w-4" />
-            </span>
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
+              <CalendarCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                {avgAttendance.toFixed(1)}%
+              </div>
+              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Daily Attendance
+              </div>
+            </div>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-              {avgAttendance.toFixed(1)}%
-            </span>
-            <span className="text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
-              +1.2% vs Nov
-            </span>
+          <div className="mt-4 text-xs font-medium text-emerald-800 group-hover:underline dark:text-emerald-400">
+            Open register
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Above 95.0% institutional target
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('teachers')}
-          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Faculty &amp; Sections
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
-              <GraduationCap className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-              {db.teachers.length}
-            </span>
-            <span className="text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300">
-              {db.classes.length} Sections
-            </span>
-          </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {db.teachers.filter((t) => t.status === 'Active').length} teaching ·{' '}
-            {db.teachers.filter((t) => t.status === 'Sabbatical').length} sabbatical
-          </p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('fees')}
-          className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-white p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-slate-900"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Tuition Collected
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-indigo-950/60 dark:group-hover:text-indigo-400">
-              <CreditCard className="h-4 w-4" />
-            </span>
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white shadow-xs">
+              <CreditCard className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                {pendingInvoices}
+              </div>
+              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Tuition Invoices Due
+              </div>
+            </div>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-              ${totalCollected.toLocaleString()}
-            </span>
-            <span className="text-xs font-medium tabular-nums text-amber-700 dark:text-amber-400">
-              ${totalOutstanding.toLocaleString()} Due
-            </span>
+          <div className="mt-4 text-xs font-medium text-teal-700 group-hover:underline dark:text-teal-400">
+            Review ledger
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {db.fees.filter((f) => f.status === 'Paid').length} of {db.fees.length} invoices settled
-          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('grades')}
+          className="group flex flex-col justify-between rounded-2xl border border-emerald-100 bg-[#EEF9F3] p-5 text-left transition-colors hover:border-emerald-300 dark:border-emerald-900/50 dark:bg-emerald-950/30"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-xs">
+              <Award className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                {Math.round(avgScore)}%
+              </div>
+              <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Average Term Score
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 text-xs font-medium text-emerald-800 group-hover:underline dark:text-emerald-400">
+            View gradebook
+          </div>
         </button>
       </div>
 
-      {/* Main Split: Interactive Attendance Chart + Cohort Breakdown & Calendar */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
-          <div className="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Weekly Attendance Trend
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {activeDayDetail.day} ({activeDayDetail.fullDate}) ·{' '}
-                <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                  {activeDayDetail.present}/{activeDayDetail.total}
-                </span>{' '}
-                present ({activeDayDetail.rate.toFixed(1)}%)
-              </p>
-            </div>
+      {/* Row 2: 2-Column Main Dashboard Split */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Left Column: Active Courses & Curriculum Progress */}
+        <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              Active Courses
+            </h2>
             <button
               type="button"
-              onClick={() => onNavigate('attendance')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap shrink-0"
+              onClick={() => onNavigate('courses')}
+              className="text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 whitespace-nowrap shrink-0"
             >
-              Open Register
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              View all
             </button>
           </div>
 
-          <div className="mt-6 grid grid-cols-5 items-end gap-4">
-            {WEEKLY_ATTENDANCE.map((item) => {
-              const barHeight = Math.max(48, Math.round((item.rate - 85) * 11));
-              const isSelected = activeDayDetail.day === item.day;
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {db.classes.slice(0, 4).map((course) => {
+              const style = SUBJECT_STYLES[course.color];
+              const Icon = getSubjectIcon(course.color);
+
               return (
-                <button
-                  key={item.day}
-                  type="button"
-                  onMouseEnter={() => setHoveredDay(item.day)}
-                  onFocus={() => setHoveredDay(item.day)}
-                  onClick={() => setHoveredDay(item.day)}
-                  className="group flex flex-col items-center gap-2 focus:outline-none"
+                <div
+                  key={course.id}
+                  onClick={() => onNavigate('courses')}
+                  className="flex cursor-pointer items-center gap-4 py-4 first:pt-4 last:pb-0 transition-opacity hover:opacity-85"
                 >
-                  <span
-                    className={`font-mono text-xs font-medium tabular-nums transition-colors ${
-                      isSelected
-                        ? 'text-indigo-600 dark:text-indigo-400'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
+                  <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${style.solidIcon}`}
                   >
-                    {item.rate.toFixed(1)}%
-                  </span>
-                  <div className="flex h-40 w-full max-w-[60px] items-end rounded-lg bg-slate-100 p-1.5 dark:bg-slate-800/70">
-                    <div
-                      className={`w-full rounded-md transition-all duration-150 ${
-                        isSelected
-                          ? 'bg-indigo-600 dark:bg-indigo-500'
-                          : 'bg-indigo-500/60 group-hover:bg-indigo-600 dark:bg-indigo-500/50'
-                      }`}
-                      style={{ height: `${barHeight}px` }}
-                    />
+                    <Icon className="h-5 w-5" />
                   </div>
-                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                    {item.day}
-                  </span>
-                </button>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {course.name}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                      {course.gradeLevel}
+                    </div>
+                    <div className="mt-2.5 flex items-center gap-3">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-emerald-50 dark:bg-slate-800">
+                        <div
+                          className={`h-full rounded-full ${style.bar}`}
+                          style={{ width: `${course.progress}%` }}
+                        />
+                      </div>
+                      <span className="font-mono text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                        {course.progress}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
               );
             })}
           </div>
+        </section>
 
-          {/* Grade Cohort Breakdown */}
-          <div className="mt-8 border-t border-slate-100 pt-5 dark:border-slate-800">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-700 dark:text-slate-300">
-                Enrollment by Grade Level
-              </span>
-              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {db.students.length} total
-              </span>
+        {/* Right Column: Stacked Today's Class Schedule + Recent Announcements */}
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          {/* Today's Class Schedule */}
+          <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Today&apos;s Class Schedule
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('attendance')}
+                className="text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 whitespace-nowrap shrink-0"
+              >
+                View all
+              </button>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
-              {gradeDistribution.map((g) => (
-                <div key={g.grade} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600 dark:text-slate-300">{g.grade}</span>
-                    <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {g.count}
-                    </span>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {db.classes.slice(0, 3).map((cls) => {
+                const style = SUBJECT_STYLES[cls.color];
+                const Icon = getSubjectIcon(cls.color);
+                const teacher = teacherMap.get(cls.teacherId);
+
+                return (
+                  <div
+                    key={cls.id}
+                    className="flex flex-col gap-3 py-4 first:pt-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${style.softIcon}`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {cls.name}
+                        </div>
+                        <div className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          {cls.topic} · {teacher?.fullName ?? 'Faculty'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 sm:justify-end shrink-0">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
+                        <span className="font-mono tabular-nums">{cls.timeSlot}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('attendance')}
+                        className="rounded-lg border border-emerald-200 bg-white px-3.5 py-1.5 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-600 hover:border-emerald-600 hover:text-white dark:border-slate-700 dark:bg-slate-900 dark:text-emerald-400 dark:hover:border-emerald-500 whitespace-nowrap shrink-0"
+                      >
+                        Register
+                      </button>
+                    </div>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                    <div
-                      className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
-                      style={{ width: `${Math.max(8, g.percent)}%` }}
-                    />
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Recent Announcements */}
+          <section className="rounded-2xl border border-emerald-100 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Recent Announcements
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('announcements')}
+                className="text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 whitespace-nowrap shrink-0"
+              >
+                View all
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {db.announcements.slice(0, 2).map((ann) => (
+                <div
+                  key={ann.id}
+                  onClick={() => onNavigate('announcements')}
+                  className="flex cursor-pointer flex-col gap-2 py-4 first:pt-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                      <Megaphone className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {ann.title}
+                      </div>
+                      <p className="mt-0.5 line-clamp-1 text-xs text-slate-500 dark:text-slate-400">
+                        {ann.message}
+                      </p>
+                    </div>
                   </div>
+                  <span className="font-mono text-xs tabular-nums text-slate-400 shrink-0">
+                    {ann.date}
+                  </span>
                 </div>
               ))}
             </div>
-          </div>
-        </section>
-
-        {/* Upcoming Academic Calendar */}
-        <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Academic Calendar
-            </h2>
-            <Calendar className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {db.events.map((evt) => (
-              <div key={evt.id} className="py-3.5 first:pt-4 last:pb-0">
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span className="font-mono tabular-nums">{evt.date}</span>
-                  <span>{evt.category}</span>
-                </div>
-                <p className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {evt.title}
-                </p>
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  <Clock className="h-3 w-3 shrink-0" />
-                  <span>
-                    {evt.time} · {evt.location}
-                  </span>
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      {/* Bottom Split: Class Schedule + Recent Fee Ledger */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Active Class Sections
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('teachers')}
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap shrink-0"
-            >
-              Faculty Roster
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 text-xs font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th className="px-6 py-3">Course</th>
-                  <th className="px-4 py-3">Instructor</th>
-                  <th className="px-4 py-3">Schedule</th>
-                  <th className="px-6 py-3 text-right">Capacity</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {db.classes.map((cls) => {
-                  const teacher = teacherMap.get(cls.teacherId);
-                  const fillPct = Math.round((cls.enrolledCount / cls.capacity) * 100);
-                  return (
-                    <tr
-                      key={cls.id}
-                      className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                    >
-                      <td className="px-6 py-3">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">
-                          {cls.name}
-                        </div>
-                        <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                          {cls.code} · {cls.room}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                        {teacher?.fullName ?? 'Unassigned'}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                        {cls.schedule}
-                      </td>
-                      <td className="px-6 py-3 text-right">
-                        <div className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
-                          {cls.enrolledCount}/{cls.capacity}
-                        </div>
-                        <div className="mt-1 ml-auto h-1 w-14 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div
-                            className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
-                            style={{ width: `${fillPct}%` }}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Recent Tuition Invoices
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('fees')}
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap shrink-0"
-            >
-              Open Ledger
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 text-xs font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th className="px-6 py-3">Invoice</th>
-                  <th className="px-4 py-3">Student</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-6 py-3 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {db.fees.slice(0, 5).map((inv) => {
-                  const stu = studentMap.get(inv.studentId);
-                  return (
-                    <tr
-                      key={inv.id}
-                      className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                    >
-                      <td className="px-6 py-3 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
-                        {inv.invoiceNumber}
-                      </td>
-                      <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
-                        {stu?.fullName ?? 'Unknown'}
-                      </td>
-                      <td className="px-4 py-3 text-xs font-medium">
-                        <span
-                          className={
-                            inv.status === 'Paid'
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : inv.status === 'Pending'
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-rose-700 dark:text-rose-400'
-                          }
-                        >
-                          {inv.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3 text-right font-mono text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                        ${inv.amount.toLocaleString()}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
     </div>
   );

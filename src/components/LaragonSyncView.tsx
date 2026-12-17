@@ -129,7 +129,7 @@ git push -u origin main`;
         <button
           type="button"
           onClick={handleDownloadSql}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
         >
           <Download className="h-4 w-4" />
           Download Live SQL
@@ -141,7 +141,7 @@ git push -u origin main`;
         <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
             <div className="flex items-center gap-2.5">
-              <GitBranch className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              <GitBranch className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 GitHub Remote Repository
               </h2>
@@ -176,7 +176,7 @@ git push -u origin main`;
         {/* Local Laragon API Connection Tester */}
         <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4 dark:border-slate-800">
-            <Database className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <Database className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               Laragon PHP / MySQL Endpoint
             </h2>
@@ -191,7 +191,7 @@ git push -u origin main`;
               type="url"
               value={apiEndpoint}
               onChange={(e) => setApiEndpoint(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
             <button
               type="button"

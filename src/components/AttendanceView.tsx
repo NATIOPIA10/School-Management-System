@@ -16,7 +16,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   attendance,
   onSetAttendance,
 }) => {
-  const [selectedDate, setSelectedDate] = useState('2026-12-16');
+  const [selectedDate, setSelectedDate] = useState('2026-12-17');
   const [selectedClass, setSelectedClass] = useState('All');
 
   const classMap = new Map(classes.map((c) => [c.code, c]));
@@ -65,12 +65,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
           />
           <select
             value={selectedClass}
             onChange={(e) => setSelectedClass(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
           >
             <option value="All">All Sections</option>
             {classes.map((cls) => (
@@ -121,7 +121,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                         {STATUS_OPTIONS.map((opt) => {
                           const active = status === opt;
                           let activeStyle =
-                            'bg-indigo-600 text-white border-indigo-600';
+                            'bg-emerald-600 text-white border-emerald-600';
                           if (active && opt === 'Present') {
                             activeStyle = 'bg-emerald-600 text-white border-emerald-600';
                           } else if (active && opt === 'Late') {

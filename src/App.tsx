@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   CalendarCheck,
   CreditCard,
   Database,
   GraduationCap,
   LayoutDashboard,
+  Layers,
+  Megaphone,
   Menu,
   Moon,
   Plus,
@@ -14,7 +17,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AnnouncementsView } from './components/AnnouncementsView';
 import { AttendanceView } from './components/AttendanceView';
+import { CoursesView } from './components/CoursesView';
 import { FeesView } from './components/FeesView';
 import { GradesView } from './components/GradesView';
 import { LaragonSyncView } from './components/LaragonSyncView';
@@ -27,40 +32,31 @@ import {
   saveSchoolDatabase,
 } from './data/initialSchoolData';
 import {
+  Announcement,
   AttendanceStatus,
   FeeInvoice,
   NavSection,
+  SchoolClass,
   SchoolDatabase,
   Student,
   StudentStatus,
   Teacher,
 } from './types/school';
 
-const NAV_GROUPS: Array<{
-  groupLabel: string;
-  items: Array<{
-    id: NavSection;
-    label: string;
-    icon: typeof LayoutDashboard;
-  }>;
+const NAV_ITEMS: Array<{
+  id: NavSection;
+  label: string;
+  icon: typeof LayoutDashboard;
 }> = [
-  {
-    groupLabel: 'Academics',
-    items: [
-      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-      { id: 'students', label: 'Students', icon: Users },
-      { id: 'teachers', label: 'Faculty', icon: GraduationCap },
-      { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
-      { id: 'grades', label: 'Gradebook', icon: BookOpen },
-    ],
-  },
-  {
-    groupLabel: 'Administration',
-    items: [
-      { id: 'fees', label: 'Tuition & Fees', icon: CreditCard },
-      { id: 'laragon', label: 'Laragon & Git', icon: Database },
-    ],
-  },
+  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'courses', label: 'Courses', icon: Layers },
+  { id: 'students', label: 'Students', icon: Users },
+  { id: 'teachers', label: 'Teachers', icon: GraduationCap },
+  { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
+  { id: 'grades', label: 'Gradebook', icon: BookOpen },
+  { id: 'announcements', label: 'Announcements', icon: Megaphone },
+  { id: 'fees', label: 'Tuition & Fees', icon: CreditCard },
+  { id: 'laragon', label: 'Laragon & Git', icon: Database },
 ];
 
 export default function App() {
@@ -69,6 +65,7 @@ export default function App() {
   const [isDark, setIsDark] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
     saveSchoolDatabase(db);
@@ -78,8 +75,7 @@ export default function App() {
     document.documentElement.classList.toggle('dark', isDark);
   }, [isDark]);
 
-  const allItems = NAV_GROUPS.flatMap((g) => g.items);
-  const activeNavItem = allItems.find((n) => n.id === activeSection) ?? allItems[0];
+  const activeNavItem = NAV_ITEMS.find((n) => n.id === activeSection) ?? NAV_ITEMS[0];
 
   const handleAddStudent = (studentData: Omit<Student, 'id'>) => {
     const newStudent: Student = {
@@ -114,6 +110,24 @@ export default function App() {
     setDb((prev) => ({
       ...prev,
       teachers: [newTeacher, ...prev.teachers],
+    }));
+  };
+
+  const handleAddCourse = (courseData: Omit<SchoolClass, 'id'>) => {
+    const newCourse: SchoolClass = {
+      ...courseData,
+      id: `cls-${Date.now()}`,
+    };
+    setDb((prev) => ({
+      ...prev,
+      classes: [newCourse, ...prev.classes],
+    }));
+  };
+
+  const handleUpdateCourseProgress = (id: string, progress: number) => {
+    setDb((prev) => ({
+      ...prev,
+      classes: prev.classes.map((c) => (c.id === id ? { ...c, progress } : c)),
     }));
   };
 
@@ -180,6 +194,24 @@ export default function App() {
     }));
   };
 
+  const handleAddAnnouncement = (annData: Omit<Announcement, 'id'>) => {
+    const newAnn: Announcement = {
+      ...annData,
+      id: `ann-${Date.now()}`,
+    };
+    setDb((prev) => ({
+      ...prev,
+      announcements: [newAnn, ...prev.announcements],
+    }));
+  };
+
+  const handleDeleteAnnouncement = (id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      announcements: prev.announcements.filter((a) => a.id !== id),
+    }));
+  };
+
   const handleResetData = () => {
     setDb(resetSchoolDatabase());
   };
@@ -190,56 +222,34 @@ export default function App() {
   };
 
   const renderSidebarNav = () => (
-    <div className="flex flex-1 flex-col justify-between overflow-y-auto p-4">
-      <div className="space-y-6">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.groupLabel}>
-            <div className="px-3 pb-2 text-xs font-medium text-slate-400 dark:text-slate-500">
-              {group.groupLabel}
-            </div>
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectNav(item.id)}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
+    <div className="flex flex-1 flex-col justify-between overflow-y-auto px-3.5 py-5">
+      <nav className="space-y-1">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectNav(item.id)}
+              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                isActive
+                  ? 'bg-white text-emerald-900 shadow-sm'
+                  : 'text-emerald-50/85 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      <div className="mt-6 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-        <div className="flex items-center gap-3 px-1">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-display text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-            EV
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-              Dr. Elena Vance
-            </p>
-            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-              Academic Registrar
-            </p>
-          </div>
-        </div>
+      <div className="mt-6 border-t border-white/15 pt-4">
         <button
           type="button"
           onClick={handleResetData}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-white/15"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           Reset Sample Data
@@ -249,14 +259,14 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-0 lg:flex lg:h-screen">
-        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-slate-200 px-6 dark:border-slate-800">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-indigo-600 font-display text-xs font-bold text-white">
-            A
+    <div className="min-h-screen bg-[#F6FAF8] text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:flex">
+      {/* Deep Forest Green Desktop Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col bg-[#064E3B] text-white lg:sticky lg:top-0 lg:flex lg:h-screen">
+        <div className="flex h-16 shrink-0 items-center gap-3 border-b border-white/15 px-6">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white font-display text-sm font-bold text-emerald-800 shadow-xs">
+            <GraduationCap className="h-4 w-4" />
           </div>
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
+          <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
             Acadex
           </span>
         </div>
@@ -267,23 +277,23 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex w-64 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-6 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-md bg-indigo-600 font-display text-xs font-bold text-white">
-                  A
+          <aside className="relative z-10 flex w-64 flex-col bg-[#064E3B] text-white">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/15 px-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white font-display text-sm font-bold text-emerald-800">
+                  <GraduationCap className="h-4 w-4" />
                 </div>
-                <span className="font-display text-lg font-bold tracking-tight">
+                <span className="font-display text-lg font-bold tracking-tight text-white">
                   Acadex
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-1.5 text-emerald-100 hover:bg-white/10"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -293,45 +303,135 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Main Workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-8 border-b border-slate-200 bg-white/95 px-6 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-6 border-b border-emerald-100 bg-white/95 px-6 py-3.5 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
+              className="rounded-lg p-2 text-slate-600 hover:bg-emerald-50 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="flex items-center gap-2 truncate text-sm text-slate-500 dark:text-slate-400">
-              <span className="font-medium text-slate-900 dark:text-slate-100">
-                Acadex
-              </span>
-              <span aria-hidden="true">/</span>
-              <span className="truncate">{activeNavItem.label}</span>
-              <span aria-hidden="true" className="hidden sm:inline">·</span>
-              <span className="hidden text-xs text-slate-400 sm:inline">Fall 2026</span>
+
+            <div className="min-w-0">
+              {activeSection === 'overview' ? (
+                <>
+                  <h1 className="font-display truncate text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    Welcome back, Dr. Elena Vance
+                  </h1>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    Here&apos;s what&apos;s happening across Acadex Academy today.
+                  </p>
+                </>
+              ) : (
+                <div className="flex items-center gap-2 truncate text-sm text-slate-500 dark:text-slate-400">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('overview')}
+                    className="font-medium text-slate-900 hover:text-emerald-700 dark:text-slate-100 dark:hover:text-emerald-400"
+                  >
+                    Acadex
+                  </button>
+                  <span aria-hidden="true">/</span>
+                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                    {activeNavItem.label}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {/* Announcements Notification Bell */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotificationsOpen((prev) => !prev)}
+                aria-label="View school announcements"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-200/80 bg-white text-slate-600 transition-colors hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Bell className="h-4 w-4" />
+                {db.announcements.length > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-600 px-1 font-mono text-[10px] font-semibold text-white">
+                    {db.announcements.length}
+                  </span>
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-emerald-100 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+                    <span className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Recent Notices
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        setActiveSection('announcements');
+                      }}
+                      className="text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                    >
+                      View all
+                    </button>
+                  </div>
+                  <div className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+                    {db.announcements.slice(0, 3).map((ann) => (
+                      <button
+                        key={ann.id}
+                        type="button"
+                        onClick={() => {
+                          setNotificationsOpen(false);
+                          setActiveSection('announcements');
+                        }}
+                        className="w-full py-2.5 text-left transition-opacity hover:opacity-80"
+                      >
+                        <div className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {ann.title}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          {ann.audience} · {ann.date}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => setIsDark((prev) => !prev)}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-200/80 bg-white text-slate-600 transition-colors hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+
+            <div className="hidden items-center gap-2.5 border-l border-emerald-100 pl-3 sm:flex dark:border-slate-800">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 font-display text-xs font-semibold text-white">
+                EV
+              </div>
+              <div className="leading-tight">
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Dr. Elena Vance
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Principal · Fall 2026
+                </div>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={() => {
                 setActiveSection('students');
                 setEnrollModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-indigo-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               Enroll Student
@@ -341,13 +441,15 @@ export default function App() {
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-6 lg:p-8">
           {activeSection === 'overview' && (
-            <OverviewView
-              db={db}
-              onNavigate={setActiveSection}
-              onOpenEnrollModal={() => {
-                setActiveSection('students');
-                setEnrollModalOpen(true);
-              }}
+            <OverviewView db={db} onNavigate={setActiveSection} />
+          )}
+
+          {activeSection === 'courses' && (
+            <CoursesView
+              classes={db.classes}
+              teachers={db.teachers}
+              onAddCourse={handleAddCourse}
+              onUpdateProgress={handleUpdateCourseProgress}
             />
           )}
 
@@ -387,6 +489,14 @@ export default function App() {
               students={db.students}
               grades={db.grades}
               onUpdateGrade={handleUpdateGrade}
+            />
+          )}
+
+          {activeSection === 'announcements' && (
+            <AnnouncementsView
+              announcements={db.announcements}
+              onAddAnnouncement={handleAddAnnouncement}
+              onDeleteAnnouncement={handleDeleteAnnouncement}
             />
           )}
 

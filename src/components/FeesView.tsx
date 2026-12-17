@@ -88,7 +88,7 @@ export const FeesView: React.FC<FeesViewProps> = ({
         <button
           type="button"
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
         >
           <Plus className="h-4 w-4" />
           Issue Invoice
@@ -107,7 +107,7 @@ export const FeesView: React.FC<FeesViewProps> = ({
         </div>
         <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div
-            className="h-full rounded-full bg-indigo-600 transition-all duration-200 dark:bg-indigo-500"
+            className="h-full rounded-full bg-emerald-600 transition-all duration-200 dark:bg-emerald-500"
             style={{ width: `${collectionPct}%` }}
           />
         </div>
@@ -226,7 +226,7 @@ export const FeesView: React.FC<FeesViewProps> = ({
                 <select
                   value={formState.studentId}
                   onChange={(e) => setFormState({ ...formState, studentId: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {students.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -246,7 +246,7 @@ export const FeesView: React.FC<FeesViewProps> = ({
                     min={100}
                     value={formState.amount}
                     onChange={(e) => setFormState({ ...formState, amount: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
                 <div>
@@ -258,7 +258,7 @@ export const FeesView: React.FC<FeesViewProps> = ({
                     type="date"
                     value={formState.dueDate}
                     onChange={(e) => setFormState({ ...formState, dueDate: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
               </div>
@@ -272,7 +272,7 @@ export const FeesView: React.FC<FeesViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                 >
                   Create Invoice
                 </button>

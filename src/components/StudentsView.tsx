@@ -179,7 +179,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           <button
             type="button"
             onClick={() => onSetModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" />
             Add Student
@@ -213,7 +213,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name, ID, or guardian..."
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
           />
         </div>
       </div>
@@ -306,7 +306,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                         onChange={(e) =>
                           onUpdateStatus(stu.id, e.target.value as StudentStatus)
                         }
-                        className={`rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs font-medium focus:border-indigo-500 focus:outline-none dark:border-slate-700 ${
+                        className={`rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs font-medium focus:border-emerald-500 focus:outline-none dark:border-slate-700 ${
                           stu.status === 'Active'
                             ? 'text-emerald-700 dark:text-emerald-400'
                             : stu.status === 'On Leave'
@@ -355,7 +355,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600 font-display text-sm font-semibold text-white">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-600 font-display text-sm font-semibold text-white">
                   {getInitials(selectedStudent.fullName)}
                 </div>
                 <div>
@@ -442,7 +442,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                           <span className="text-slate-700 dark:text-slate-300">
                             {g.subject}
                           </span>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                             {avg.toFixed(1)}%
                           </span>
                         </div>
@@ -526,7 +526,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     value={formState.fullName}
                     onChange={(e) => setFormState({ ...formState, fullName: e.target.value })}
                     placeholder="e.g. Nadia Alverez"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
                 <div>
@@ -539,7 +539,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     value={formState.email}
                     onChange={(e) => setFormState({ ...formState, email: e.target.value })}
                     placeholder="nadia.alverez@acadex.edu"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
               </div>
@@ -552,7 +552,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   <select
                     value={formState.gradeLevel}
                     onChange={(e) => setFormState({ ...formState, gradeLevel: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   >
                     <option>Grade 9</option>
                     <option>Grade 10</option>
@@ -568,7 +568,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     type="text"
                     value={formState.section}
                     onChange={(e) => setFormState({ ...formState, section: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
                 <div>
@@ -582,7 +582,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     max="4"
                     value={formState.gpa}
                     onChange={(e) => setFormState({ ...formState, gpa: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
               </div>
@@ -597,7 +597,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     value={formState.guardianName}
                     onChange={(e) => setFormState({ ...formState, guardianName: e.target.value })}
                     placeholder="Carlos Alverez"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
                 <div>
@@ -609,7 +609,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     value={formState.guardianPhone}
                     onChange={(e) => setFormState({ ...formState, guardianPhone: e.target.value })}
                     placeholder="+1 (555) 210-4488"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
               </div>
@@ -624,7 +624,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                 >
                   Save Student
                 </button>
