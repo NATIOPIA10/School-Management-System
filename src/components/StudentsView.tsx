@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Mail, Phone, Plus, Search, Trash2, X } from 'lucide-react';
 import { ActorRole, AttendanceRecord, FeeInvoice, GradeRecord, Student, StudentStatus } from '../types/school';
+import { Avatar } from './Avatar';
 
 interface StudentsViewProps {
   students: Student[];
   grades: GradeRecord[];
   fees: FeeInvoice[];
   attendance: AttendanceRecord[];
+  canManageStudents: boolean;
+  canDeleteStudents: boolean;
   onAddStudent: (student: Omit<Student, 'id'>) => void;
   onUpdateStatus: (id: string, status: StudentStatus) => void;
   onDeleteStudent: (id: string) => void;
@@ -31,17 +34,13 @@ function getDivisionLabel(gradeLevel: string): string {
     : 'Preparatory';
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
 export const StudentsView: React.FC<StudentsViewProps> = ({
   students,
   grades,
   fees,
   attendance,
+  canManageStudents,
+  canDeleteStudents,
   onAddStudent,
   onUpdateStatus,
   onDeleteStudent,
@@ -192,14 +191,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             <Download className="h-4 w-4" />
             Download CSV
           </button>
-          <button
-            type="button"
-            onClick={() => onSetModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            Add Student
-          </button>
+          {canManageStudents && (
+            <button
+              type="button"
+              onClick={() => onSetModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              Add Student
+            </button>
+          )}
         </div>
       </div>
 
@@ -267,7 +268,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   <th className="px-4 py-3 text-right">GPA (4.0)</th>
                   <th className="px-4 py-3 text-right">Attendance</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-6 py-3 text-right">Remove</th>
+                  {canDeleteStudents && <th className="px-6 py-3 text-right">Remove</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#2B3B36]">
@@ -282,9 +283,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-display text-xs font-semibold text-slate-700 dark:bg-[#23302C] dark:text-[#D5E0DC]">
-                          {getInitials(stu.fullName)}
-                        </div>
+                        <Avatar
+                          src={stu.avatarUrl}
+                          name={stu.fullName}
+                          className="h-8 w-8 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-[#23302C] dark:text-[#D5E0DC]"
+                        />
                         <div>
                           <div className="font-medium text-slate-900 dark:text-[#E6ECE9]">
                             {stu.fullName}
@@ -317,45 +320,63 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     </td>
                     <td
                       className="px-4 py-3"
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        if (canManageStudents) e.stopPropagation();
+                      }}
                     >
-                      <select
-                        aria-label={`Status for ${stu.fullName}`}
-                        value={stu.status}
-                        onChange={(e) =>
-                          onUpdateStatus(stu.id, e.target.value as StudentStatus)
-                        }
-                        className={`rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs font-medium focus:border-emerald-500 focus:outline-none dark:border-[#344640] ${
-                          stu.status === 'Active'
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : stu.status === 'On Leave'
-                            ? 'text-amber-700 dark:text-amber-400'
-                            : 'text-slate-600 dark:text-[#8FA49C]'
-                        }`}
-                      >
-                        <option value="Active">Active</option>
-                        <option value="On Leave">On Leave</option>
-                        <option value="Graduated">Graduated</option>
-                      </select>
-                    </td>
-                    <td
-                      className="px-6 py-3 text-right"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (selectedStudentId === stu.id) {
-                            setSelectedStudentId(null);
+                      {canManageStudents ? (
+                        <select
+                          aria-label={`Status for ${stu.fullName}`}
+                          value={stu.status}
+                          onChange={(e) =>
+                            onUpdateStatus(stu.id, e.target.value as StudentStatus)
                           }
-                          onDeleteStudent(stu.id);
-                        }}
-                        aria-label={`Remove ${stu.fullName}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                          className={`rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs font-medium focus:border-emerald-500 focus:outline-none dark:border-[#344640] ${
+                            stu.status === 'Active'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : stu.status === 'On Leave'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-slate-600 dark:text-[#8FA49C]'
+                          }`}
+                        >
+                          <option value="Active">Active</option>
+                          <option value="On Leave">On Leave</option>
+                          <option value="Graduated">Graduated</option>
+                        </select>
+                      ) : (
+                        <span
+                          className={`text-xs font-medium ${
+                            stu.status === 'Active'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : stu.status === 'On Leave'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-slate-600 dark:text-[#8FA49C]'
+                          }`}
+                        >
+                          {stu.status}
+                        </span>
+                      )}
                     </td>
+                    {canDeleteStudents && (
+                      <td
+                        className="px-6 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectedStudentId === stu.id) {
+                              setSelectedStudentId(null);
+                            }
+                            onDeleteStudent(stu.id);
+                          }}
+                          aria-label={`Remove ${stu.fullName}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -374,9 +395,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-[#2B3B36]">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-600 font-display text-sm font-semibold text-white">
-                  {getInitials(selectedStudent.fullName)}
-                </div>
+                <Avatar
+                  src={selectedStudent.avatarUrl}
+                  name={selectedStudent.fullName}
+                  className="h-10 w-10 rounded-lg bg-emerald-600 text-sm font-semibold text-white"
+                />
                 <div>
                   <h2 className="font-display text-base font-semibold text-slate-900 dark:text-[#E6ECE9]">
                     {selectedStudent.fullName}
@@ -533,7 +556,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       )}
 
       {/* Add Student Modal */}
-      {isModalOpen && (
+      {canManageStudents && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">

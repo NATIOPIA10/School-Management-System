@@ -1,24 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
+import { TEACHER_DEPARTMENTS } from '../data/ethiopianCurriculum';
 import { ActorRole, SchoolClass, Teacher } from '../types/school';
+import { Avatar } from './Avatar';
 
 interface TeachersViewProps {
   teachers: Teacher[];
   classes: SchoolClass[];
+  canManageTeachers: boolean;
   onAddTeacher: (teacher: Omit<Teacher, 'id'>) => void;
   onOpenProfile?: (role: ActorRole, id: string) => void;
-}
-
-function getInitials(name: string): string {
-  const cleaned = name.replace(/^(Dr\.|Prof\.|Ato|W\/ro|W\/t)\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export const TeachersView: React.FC<TeachersViewProps> = ({
   teachers,
   classes,
+  canManageTeachers,
   onAddTeacher,
   onOpenProfile,
 }) => {
@@ -87,14 +84,16 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             {teachers.length} teachers across {departments.length - 1} subject departments
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          Add Teacher
-        </button>
+        {canManageTeachers && (
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            Add Teacher
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -168,9 +167,11 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-display text-xs font-semibold text-slate-700 dark:bg-[#23302C] dark:text-[#D5E0DC]">
-                            {getInitials(teacher.fullName)}
-                          </div>
+                          <Avatar
+                            src={teacher.avatarUrl}
+                            name={teacher.fullName}
+                            className="h-8 w-8 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-[#23302C] dark:text-[#D5E0DC]"
+                          />
                           <div>
                             <div className="font-medium text-slate-900 dark:text-[#E6ECE9]">
                               {teacher.fullName}
@@ -212,7 +213,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         </div>
       </div>
 
-      {isModalOpen && (
+      {canManageTeachers && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
@@ -278,11 +279,11 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                     onChange={(e) => setFormState({ ...formState, department: e.target.value })}
                     className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
                   >
-                    <option>Mathematics</option>
-                    <option>Natural Sciences</option>
-                    <option>ICT &amp; Computing</option>
-                    <option>Languages</option>
-                    <option>Social Studies</option>
+                    {TEACHER_DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>

@@ -5,6 +5,7 @@ import { GradeRecord, Student } from '../types/school';
 interface GradesViewProps {
   students: Student[];
   grades: GradeRecord[];
+  canEditGrades: boolean;
   onUpdateGrade: (
     id: string,
     field: 'midterm' | 'finalExam' | 'coursework',
@@ -26,6 +27,7 @@ function getLetterGrade(score: number): string {
 export const GradesView: React.FC<GradesViewProps> = ({
   students,
   grades,
+  canEditGrades,
   onUpdateGrade,
 }) => {
   const [query, setQuery] = useState('');
@@ -61,7 +63,10 @@ export const GradesView: React.FC<GradesViewProps> = ({
             Student Marks &amp; Grades
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-[#8FA49C]">
-            Type marks out of 100 in any box to update automatically (30% Mid-Exam + 40% Final + 30% Classwork) · Class average{' '}
+            {canEditGrades
+              ? 'Type marks out of 100 in any box to update automatically (30% Mid-Exam + 40% Final + 30% Classwork)'
+              : 'Read-only marks summary (30% Mid-Exam + 40% Final + 30% Classwork)'}{' '}
+            · Average{' '}
             <span className="font-mono tabular-nums text-slate-700 dark:text-[#B5C6BF]">
               {classAverage.toFixed(1)}%
             </span>
@@ -130,55 +135,73 @@ export const GradesView: React.FC<GradesViewProps> = ({
                         {rec.subject}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          aria-label={`Midterm score for ${stu?.fullName ?? rec.id}`}
-                          value={rec.midterm}
-                          onChange={(e) =>
-                            onUpdateGrade(
-                              rec.id,
-                              'midterm',
-                              Math.min(100, Math.max(0, Number(e.target.value) || 0))
-                            )
-                          }
-                          className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:text-[#E6ECE9]"
-                        />
+                        {canEditGrades ? (
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            aria-label={`Midterm score for ${stu?.fullName ?? rec.id}`}
+                            value={rec.midterm}
+                            onChange={(e) =>
+                              onUpdateGrade(
+                                rec.id,
+                                'midterm',
+                                Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                              )
+                            }
+                            className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:text-[#E6ECE9]"
+                          />
+                        ) : (
+                          <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-[#D5E0DC]">
+                            {rec.midterm}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          aria-label={`Final score for ${stu?.fullName ?? rec.id}`}
-                          value={rec.finalExam}
-                          onChange={(e) =>
-                            onUpdateGrade(
-                              rec.id,
-                              'finalExam',
-                              Math.min(100, Math.max(0, Number(e.target.value) || 0))
-                            )
-                          }
-                          className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:text-[#E6ECE9]"
-                        />
+                        {canEditGrades ? (
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            aria-label={`Final score for ${stu?.fullName ?? rec.id}`}
+                            value={rec.finalExam}
+                            onChange={(e) =>
+                              onUpdateGrade(
+                                rec.id,
+                                'finalExam',
+                                Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                              )
+                            }
+                            className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:text-[#E6ECE9]"
+                          />
+                        ) : (
+                          <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-[#D5E0DC]">
+                            {rec.finalExam}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          aria-label={`Coursework score for ${stu?.fullName ?? rec.id}`}
-                          value={rec.coursework}
-                          onChange={(e) =>
-                            onUpdateGrade(
-                              rec.id,
-                              'coursework',
-                              Math.min(100, Math.max(0, Number(e.target.value) || 0))
-                            )
-                          }
-                          className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:text-[#E6ECE9]"
-                        />
+                        {canEditGrades ? (
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            aria-label={`Coursework score for ${stu?.fullName ?? rec.id}`}
+                            value={rec.coursework}
+                            onChange={(e) =>
+                              onUpdateGrade(
+                                rec.id,
+                                'coursework',
+                                Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                              )
+                            }
+                            className="w-16 rounded-md border border-slate-200 bg-transparent px-2 py-1 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:text-[#E6ECE9]"
+                          />
+                        ) : (
+                          <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-[#D5E0DC]">
+                            {rec.coursework}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="font-mono text-xs font-medium tabular-nums text-slate-900 dark:text-[#E6ECE9]">

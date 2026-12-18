@@ -3,6 +3,8 @@ import {
   BookOpen,
   Calculator,
   Calendar,
+  ChevronDown,
+  ChevronUp,
   Code2,
   FlaskConical,
   MapPin,
@@ -14,19 +16,42 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import {
+  buildSuggestedClassCode,
+  ETHIOPIAN_CURRICULUM_SUBJECTS,
+  formatGradeSectionLabel,
+  getClassStreamLabel,
+  GRADE_LEVEL_OPTIONS,
+  matchCurriculumSubject,
+  SECTION_OPTIONS,
+  type CurriculumSubject,
+  type PrepStream,
+} from '../data/ethiopianCurriculum';
 import { SchoolClass, SubjectColor, Teacher } from '../types/school';
 
 interface CoursesViewProps {
   classes: SchoolClass[];
   teachers: Teacher[];
+  canManageClasses: boolean;
+  canDeleteClasses: boolean;
+  canUpdateProgress: boolean;
+  canViewTeacherProfiles: boolean;
   onAddCourse: (course: Omit<SchoolClass, 'id'>) => void;
   onUpdateProgress: (id: string, progress: number) => void;
   onUpdateCourse: (id: string, updated: Partial<SchoolClass>) => void;
   onDeleteCourse: (id: string) => void;
   onOpenTeacherProfile?: (teacherId: string) => void;
+  onOpenWeeklySchedule?: () => void;
 }
 
 type DivisionFilter = 'All' | 'High School' | 'Preparatory';
+type StreamFilter =
+  | 'All'
+  | 'Core Academic'
+  | 'Supporting & School-Level'
+  | 'Natural Science'
+  | 'Social Science'
+  | 'Common';
 
 const COLOR_STYLES: Record<
   SubjectColor,
@@ -81,8 +106,8 @@ const EMPTY_FORM = {
   topic: '',
   gradeLevel: 'High School · Grade 10 (Sec A)',
   room: 'High School Block · Room 202',
-  schedule: 'Mon / Wed / Fri',
-  timeSlot: 'Today · 9:30 AM',
+  schedule: 'Pending Registrar',
+  timeSlot: 'Not scheduled yet',
   teacherId: '',
   capacity: '35',
   enrolledCount: '28',
@@ -93,19 +118,30 @@ const EMPTY_FORM = {
 export const CoursesView: React.FC<CoursesViewProps> = ({
   classes,
   teachers,
+  canManageClasses,
+  canDeleteClasses,
+  canUpdateProgress,
+  canViewTeacherProfiles,
   onAddCourse,
   onUpdateProgress,
   onUpdateCourse,
   onDeleteCourse,
   onOpenTeacherProfile,
+  onOpenWeeklySchedule,
 }) => {
   const [query, setQuery] = useState('');
   const [divisionFilter, setDivisionFilter] = useState<DivisionFilter>('All');
+  const [streamFilter, setStreamFilter] = useState<StreamFilter>('All');
   const [teacherFilter, setTeacherFilter] = useState<string>('All');
+  const [showCurriculum, setShowCurriculum] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedCurriculumId, setSelectedCurriculumId] = useState<string>('math');
+  const [selectedGrade, setSelectedGrade] = useState<string>('Grade 10');
+  const [selectedSection, setSelectedSection] = useState<string>('A');
+  const [selectedStream, setSelectedStream] = useState<PrepStream>('Common');
   const [formState, setFormState] = useState({
     ...EMPTY_FORM,
     teacherId: teachers[0]?.id ?? '',
@@ -116,11 +152,39 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     [teachers]
   );
 
+  const subjectClassCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of classes) {
+      const matched = matchCurriculumSubject(c.code, c.name);
+      if (matched) {
+        counts.set(matched.id, (counts.get(matched.id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [classes]);
+
+  const coreSubjects = useMemo(
+    () => ETHIOPIAN_CURRICULUM_SUBJECTS.filter((s) => s.category === 'Core Academic'),
+    []
+  );
+  const supportingSubjects = useMemo(
+    () =>
+      ETHIOPIAN_CURRICULUM_SUBJECTS.filter(
+        (s) => s.category === 'Supporting & School-Level'
+      ),
+    []
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return classes.filter((c) => {
       const div = getDivision(c.gradeLevel);
+      const streamInfo = getClassStreamLabel(c.code, c.name, c.gradeLevel);
       const matchesDivision = divisionFilter === 'All' || div === divisionFilter;
+      const matchesStream =
+        streamFilter === 'All' ||
+        streamInfo.category === streamFilter ||
+        streamInfo.stream === streamFilter;
       const matchesTeacher =
         teacherFilter === 'All' || c.teacherId === teacherFilter;
       const teacherName = teacherMap.get(c.teacherId)?.fullName.toLowerCase() ?? '';
@@ -130,10 +194,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         c.code.toLowerCase().includes(q) ||
         c.topic.toLowerCase().includes(q) ||
         c.room.toLowerCase().includes(q) ||
+        streamInfo.label.toLowerCase().includes(q) ||
         teacherName.includes(q);
-      return matchesDivision && matchesTeacher && matchesQuery;
+      return matchesDivision && matchesStream && matchesTeacher && matchesQuery;
     });
-  }, [classes, divisionFilter, teacherFilter, query, teacherMap]);
+  }, [classes, divisionFilter, streamFilter, teacherFilter, query, teacherMap]);
 
   const stats = useMemo(() => {
     const hsCount = classes.filter((c) => getDivision(c.gradeLevel) === 'High School').length;
@@ -146,12 +211,56 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     return { hsCount, prepCount, avgProgress, totalStudents };
   }, [classes]);
 
-  const openAddModal = () => {
+  const applyCurriculumPreset = (
+    subject: CurriculumSubject,
+    grade: string,
+    section: string,
+    stream: PrepStream
+  ) => {
+    const gradeNum = Number(/\d+/.exec(grade)?.[0] ?? 10);
+    const effectiveStream: PrepStream =
+      gradeNum >= 11 ? stream : 'Common';
+    const gradeLabel = formatGradeSectionLabel(grade, section, effectiveStream);
+    setSelectedCurriculumId(subject.id);
+    setSelectedGrade(grade);
+    setSelectedSection(section);
+    setSelectedStream(effectiveStream);
+    setFormState((prev) => ({
+      ...prev,
+      code: buildSuggestedClassCode(subject.codePrefix, grade, section, effectiveStream),
+      name:
+        gradeNum >= 11 && effectiveStream !== 'Common'
+          ? `${subject.name} (${grade} · ${effectiveStream})`
+          : `${subject.name} (${grade})`,
+      gradeLevel: gradeLabel,
+      room: subject.defaultRoom,
+      topic: subject.defaultTopic,
+      color: subject.color,
+    }));
+  };
+
+  const openAddModal = (presetSubject?: CurriculumSubject) => {
     setEditingId(null);
-    setFormState({
-      ...EMPTY_FORM,
-      teacherId: teachers[0]?.id ?? '',
-    });
+    const baseTeacherId = teachers[0]?.id ?? '';
+    if (presetSubject) {
+      const initialGrade =
+        divisionFilter === 'Preparatory' ? 'Grade 11' : 'Grade 10';
+      const initialStream = presetSubject.grades11to12Stream;
+      setFormState({
+        ...EMPTY_FORM,
+        teacherId: baseTeacherId,
+      });
+      applyCurriculumPreset(presetSubject, initialGrade, 'A', initialStream);
+    } else {
+      setSelectedCurriculumId('');
+      setSelectedGrade(divisionFilter === 'Preparatory' ? 'Grade 11' : 'Grade 10');
+      setSelectedSection('A');
+      setSelectedStream('Common');
+      setFormState({
+        ...EMPTY_FORM,
+        teacherId: baseTeacherId,
+      });
+    }
     setIsModalOpen(true);
   };
 
@@ -188,8 +297,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       topic: formState.topic.trim() || 'Core Syllabus Chapter',
       gradeLevel: formState.gradeLevel.trim(),
       room: formState.room.trim() || 'Main Block',
-      schedule: formState.schedule.trim() || 'Mon / Wed / Fri',
-      timeSlot: formState.timeSlot.trim() || 'Today · 8:30 AM',
+      schedule: editingId ? formState.schedule : 'Pending Registrar',
+      timeSlot: editingId ? formState.timeSlot : 'Not scheduled yet',
       teacherId: formState.teacherId,
       capacity,
       enrolledCount,
@@ -229,15 +338,177 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           </p>
         </div>
 
+        {canManageClasses && (
+          <button
+            type="button"
+            onClick={() => openAddModal()}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            Add Subject
+          </button>
+        )}
+      </div>
+
+      {/* Ethiopian Grades 9–12 Curriculum Reference & Coverage */}
+      <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-white dark:border-[#2B3B36] dark:bg-[#1B2623]">
         <button
           type="button"
-          onClick={openAddModal}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+          onClick={() => setShowCurriculum((prev) => !prev)}
+          className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-emerald-50/40 dark:hover:bg-[#23302C]/40"
         >
-          <Plus className="h-4 w-4" />
-          Add Subject
+          <div className="min-w-0">
+            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-[#E6ECE9]">
+              Ethiopian Grades 9–12 Curriculum Framework
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-[#8FA49C]">
+              9 core academic subjects plus Citizenship/Civics, Agriculture, school languages &amp;
+              Physical Education — shifting into Natural &amp; Social Science streams in Grades
+              11–12.
+            </p>
+          </div>
+          {showCurriculum ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          )}
         </button>
-      </div>
+
+        {showCurriculum && (
+          <div className="grid grid-cols-1 gap-5 border-t border-slate-100 p-5 lg:grid-cols-2 dark:border-[#2B3B36]">
+            <div>
+              <div className="mb-2.5 flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
+                  Core Academic Subjects ({coreSubjects.length})
+                </h3>
+                <span className="text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                  Gr. 11–12 Stream Focus
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-[#2B3B36] dark:border-[#2B3B36]">
+                {coreSubjects.map((sub) => {
+                  const count = subjectClassCounts.get(sub.id) ?? 0;
+                  return (
+                    <div
+                      key={sub.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[10px] font-semibold text-slate-400">
+                            {sub.codePrefix}
+                          </span>
+                          <span className="truncate font-medium text-slate-900 dark:text-[#E6ECE9]">
+                            {sub.name}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                          {sub.grades11to12Stream === 'Natural Science'
+                            ? 'Grades 11–12: Natural Science stream'
+                            : sub.grades11to12Stream === 'Social Science'
+                            ? 'Grades 11–12: Social Science stream'
+                            : 'Grades 9–12: Common core across streams'}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            count > 0
+                              ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-400 dark:text-[#6E857D]'
+                          }`}
+                        >
+                          {count} {count === 1 ? 'class' : 'classes'}
+                        </span>
+                        {canManageClasses && (
+                          <button
+                            type="button"
+                            onClick={() => openAddModal(sub)}
+                            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900/60 dark:text-emerald-300 dark:hover:bg-[#23302C]"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Add
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2.5 flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-[#D5E0DC]">
+                  Citizenship, Agriculture, Languages &amp; PE ({supportingSubjects.length})
+                </h3>
+                <span className="text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                  School-Level Offering
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-[#2B3B36] dark:border-[#2B3B36]">
+                {supportingSubjects.map((sub) => {
+                  const count = subjectClassCounts.get(sub.id) ?? 0;
+                  return (
+                    <div
+                      key={sub.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[10px] font-semibold text-slate-400">
+                            {sub.codePrefix}
+                          </span>
+                          <span className="truncate font-medium text-slate-900 dark:text-[#E6ECE9]">
+                            {sub.name}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                          {sub.grades9to10}
+                          {sub.grades11to12Stream !== 'Common'
+                            ? ` · 11–12: ${sub.grades11to12Stream}`
+                            : ''}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            count > 0
+                              ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-400 dark:text-[#6E857D]'
+                          }`}
+                        >
+                          {count} {count === 1 ? 'class' : 'classes'}
+                        </span>
+                        {canManageClasses && (
+                          <button
+                            type="button"
+                            onClick={() => openAddModal(sub)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-[#344640] dark:text-[#D5E0DC] dark:hover:bg-[#23302C]"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Add
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 rounded-xl bg-[#F6FAF8] p-3 text-[11px] leading-relaxed text-slate-600 dark:bg-[#131B19] dark:text-[#8FA49C]">
+                <strong className="font-semibold text-slate-800 dark:text-[#D5E0DC]">
+                  Grades 11–12 Stream Shift:
+                </strong>{' '}
+                Natural Science emphasizes Physics, Chemistry, Biology, Mathematics &amp;
+                Agriculture. Social Science emphasizes Geography, History, Economics &amp;
+                Mathematics. English, IT, Citizenship/Civics, Languages &amp; PE run across
+                streams.
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Easy Filter & Search Toolbar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-emerald-100 bg-white p-3.5 dark:border-[#2B3B36] dark:bg-[#1B2623] lg:flex-row lg:items-center lg:justify-between">
@@ -264,6 +535,20 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               </button>
             ))}
           </div>
+
+          <select
+            aria-label="Filter by stream or subject group"
+            value={streamFilter}
+            onChange={(e) => setStreamFilter(e.target.value as StreamFilter)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none dark:border-[#2B3B36] dark:bg-[#131B19] dark:text-[#D5E0DC]"
+          >
+            <option value="All">All Streams &amp; Groups</option>
+            <option value="Core Academic">Core Academic</option>
+            <option value="Supporting & School-Level">Supporting &amp; School-Level</option>
+            <option value="Natural Science">Natural Science Stream</option>
+            <option value="Social Science">Social Science Stream</option>
+            <option value="Common">Common (All Streams)</option>
+          </select>
 
           <select
             aria-label="Filter by teacher"
@@ -306,6 +591,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             onClick={() => {
               setQuery('');
               setDivisionFilter('All');
+              setStreamFilter('All');
               setTeacherFilter('All');
             }}
             className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-[#344640] dark:text-[#D5E0DC] dark:hover:bg-[#23302C]"
@@ -319,6 +605,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             const style = COLOR_STYLES[course.color];
             const Icon = getSubjectIcon(course.color);
             const teacher = teacherMap.get(course.teacherId);
+            const streamInfo = getClassStreamLabel(
+              course.code,
+              course.name,
+              course.gradeLevel
+            );
             const isDeleting = confirmDeleteId === course.id;
 
             return (
@@ -343,52 +634,61 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                           <span className="font-mono font-medium">{course.code}</span> ·{' '}
                           {course.gradeLevel}
                         </p>
+                        <p className="mt-0.5 truncate text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                          {streamInfo.category} · {streamInfo.label}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(course)}
-                        title="Edit subject details"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 dark:border-[#344640] dark:text-[#D5E0DC] dark:hover:bg-[#23302C]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
+                    {(canManageClasses || canDeleteClasses) && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        {canManageClasses && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(course)}
+                            title="Edit subject details"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800 dark:border-[#344640] dark:text-[#D5E0DC] dark:hover:bg-[#23302C]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                        )}
 
-                      {isDeleting ? (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteCourse(course.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
-                          >
-                            Delete
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(course.id)}
-                          aria-label={`Remove ${course.name}`}
-                          title="Remove subject"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
+                        {canDeleteClasses && (
+                          isDeleting ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteCourse(course.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                                className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(course.id)}
+                              aria-label={`Remove ${course.name}`}
+                              title="Remove subject"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Metadata Details: Room, Time, Students */}
@@ -422,21 +722,27 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                       <span className="text-xs text-slate-500 dark:text-[#8FA49C] shrink-0">
                         Teacher:
                       </span>
-                      <select
-                        aria-label={`Assign teacher for ${course.name}`}
-                        value={course.teacherId}
-                        onChange={(e) =>
-                          onUpdateCourse(course.id, { teacherId: e.target.value })
-                        }
-                        className="max-w-[200px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                      >
-                        {teachers.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.fullName}
-                          </option>
-                        ))}
-                      </select>
-                      {teacher && onOpenTeacherProfile && (
+                      {canManageClasses ? (
+                        <select
+                          aria-label={`Assign teacher for ${course.name}`}
+                          value={course.teacherId}
+                          onChange={(e) =>
+                            onUpdateCourse(course.id, { teacherId: e.target.value })
+                          }
+                          className="max-w-[200px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                        >
+                          {teachers.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="truncate text-xs font-medium text-slate-800 dark:text-[#E6ECE9]">
+                          {teacher?.fullName ?? 'Assigned Teacher'}
+                        </span>
+                      )}
+                      {canViewTeacherProfiles && teacher && onOpenTeacherProfile && (
                         <button
                           type="button"
                           onClick={() => onOpenTeacherProfile(teacher.id)}
@@ -452,45 +758,54 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => stepProgress(course, -5)}
-                      aria-label={`Decrease syllabus progress for ${course.name}`}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
+                  {canUpdateProgress ? (
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => stepProgress(course, -5)}
+                        aria-label={`Decrease syllabus progress for ${course.name}`}
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
 
-                    <div className="relative flex-1">
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-50 dark:bg-[#23302C]">
-                        <div
-                          className={`h-full rounded-full transition-all duration-150 ${style.bar}`}
-                          style={{ width: `${course.progress}%` }}
+                      <div className="relative flex-1">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-50 dark:bg-[#23302C]">
+                          <div
+                            className={`h-full rounded-full transition-all duration-150 ${style.bar}`}
+                            style={{ width: `${course.progress}%` }}
+                          />
+                        </div>
+                        <input
+                          id={`progress-${course.id}`}
+                          aria-label={`Syllabus progress for ${course.name}`}
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={course.progress}
+                          onChange={(e) => onUpdateProgress(course.id, Number(e.target.value))}
+                          className="absolute inset-0 h-2 w-full cursor-pointer opacity-0"
                         />
                       </div>
-                      <input
-                        id={`progress-${course.id}`}
-                        aria-label={`Syllabus progress for ${course.name}`}
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={course.progress}
-                        onChange={(e) => onUpdateProgress(course.id, Number(e.target.value))}
-                        className="absolute inset-0 h-2 w-full cursor-pointer opacity-0"
+
+                      <button
+                        type="button"
+                        onClick={() => stepProgress(course, 5)}
+                        aria-label={`Increase syllabus progress for ${course.name}`}
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-50 dark:bg-[#23302C]">
+                      <div
+                        className={`h-full rounded-full ${style.bar}`}
+                        style={{ width: `${course.progress}%` }}
                       />
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => stepProgress(course, 5)}
-                      aria-label={`Increase syllabus progress for ${course.name}`}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  )}
                 </div>
               </div>
             );
@@ -499,7 +814,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       )}
 
       {/* Add / Edit Subject Modal */}
-      {isModalOpen && (
+      {canManageClasses && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
           <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-emerald-100 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
@@ -519,6 +834,175 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             </div>
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+              {!editingId && (
+                <div className="rounded-xl border border-emerald-100 bg-[#F6FAF8] p-3.5 space-y-3 dark:border-[#2B3B36] dark:bg-[#131B19]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
+                    Ethiopian Curriculum Quick Fill (Grades 9–12)
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
+                        Official Subject
+                      </label>
+                      <select
+                        value={selectedCurriculumId}
+                        onChange={(e) => {
+                          const sub = ETHIOPIAN_CURRICULUM_SUBJECTS.find(
+                            (s) => s.id === e.target.value
+                          );
+                          if (sub) {
+                            applyCurriculumPreset(
+                              sub,
+                              selectedGrade,
+                              selectedSection,
+                              sub.grades11to12Stream
+                            );
+                          } else {
+                            setSelectedCurriculumId('');
+                          }
+                        }}
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
+                      >
+                        <option value="">Choose curriculum subject...</option>
+                        <optgroup label="Core Academic Subjects">
+                          {coreSubjects.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Supporting, Languages & PE">
+                          {supportingSubjects.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
+                        Grade
+                      </label>
+                      <select
+                        value={selectedGrade}
+                        onChange={(e) => {
+                          const nextGrade = e.target.value;
+                          const sub = ETHIOPIAN_CURRICULUM_SUBJECTS.find(
+                            (s) => s.id === selectedCurriculumId
+                          );
+                          if (sub) {
+                            applyCurriculumPreset(
+                              sub,
+                              nextGrade,
+                              selectedSection,
+                              Number(/\d+/.exec(nextGrade)?.[0] ?? 10) >= 11
+                                ? sub.grades11to12Stream
+                                : 'Common'
+                            );
+                          } else {
+                            setSelectedGrade(nextGrade);
+                            setFormState((prev) => ({
+                              ...prev,
+                              gradeLevel: formatGradeSectionLabel(
+                                nextGrade,
+                                selectedSection,
+                                selectedStream
+                              ),
+                            }));
+                          }
+                        }}
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
+                      >
+                        {GRADE_LEVEL_OPTIONS.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
+                        Section
+                      </label>
+                      <select
+                        value={selectedSection}
+                        onChange={(e) => {
+                          const nextSec = e.target.value;
+                          const sub = ETHIOPIAN_CURRICULUM_SUBJECTS.find(
+                            (s) => s.id === selectedCurriculumId
+                          );
+                          if (sub) {
+                            applyCurriculumPreset(
+                              sub,
+                              selectedGrade,
+                              nextSec,
+                              selectedStream
+                            );
+                          } else {
+                            setSelectedSection(nextSec);
+                            setFormState((prev) => ({
+                              ...prev,
+                              gradeLevel: formatGradeSectionLabel(
+                                selectedGrade,
+                                nextSec,
+                                selectedStream
+                              ),
+                            }));
+                          }
+                        }}
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
+                      >
+                        {SECTION_OPTIONS.map((sec) => (
+                          <option key={sec} value={sec}>
+                            Section {sec}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {(selectedGrade === 'Grade 11' || selectedGrade === 'Grade 12') && (
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
+                        Preparatory Stream (Grades 11–12)
+                      </label>
+                      <select
+                        value={selectedStream}
+                        onChange={(e) => {
+                          const nextStream = e.target.value as PrepStream;
+                          const sub = ETHIOPIAN_CURRICULUM_SUBJECTS.find(
+                            (s) => s.id === selectedCurriculumId
+                          );
+                          if (sub) {
+                            applyCurriculumPreset(
+                              sub,
+                              selectedGrade,
+                              selectedSection,
+                              nextStream
+                            );
+                          } else {
+                            setSelectedStream(nextStream);
+                            setFormState((prev) => ({
+                              ...prev,
+                              gradeLevel: formatGradeSectionLabel(
+                                selectedGrade,
+                                selectedSection,
+                                nextStream
+                              ),
+                            }));
+                          }
+                        }}
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
+                      >
+                        <option value="Natural Science">Natural Science Stream</option>
+                        <option value="Social Science">Social Science Stream</option>
+                        <option value="Common">Common (Both Streams)</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
@@ -607,30 +1091,33 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
-                    Class Days
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.schedule}
-                    onChange={(e) => setFormState({ ...formState, schedule: e.target.value })}
-                    placeholder="Mon / Wed / Fri"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
-                    Class Time
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.timeSlot}
-                    onChange={(e) => setFormState({ ...formState, timeSlot: e.target.value })}
-                    placeholder="Today · 9:30 AM"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                  />
+              <div className="rounded-xl border border-emerald-100 bg-[#F6FAF8] p-3.5 text-xs dark:border-[#2B3B36] dark:bg-[#131B19]">
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="font-semibold text-slate-800 dark:text-[#E6ECE9]">
+                      Class Days &amp; Period Times (Weekly Schedule)
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-600 dark:text-[#8FA49C]">
+                      {editingId
+                        ? `Current schedule: ${formState.schedule} · ${formState.timeSlot}. `
+                        : 'Saved as Pending Registrar. '}
+                      The weekly class schedule for all teachers is created and updated
+                      exclusively by the Secretary / Registrar.
+                    </p>
+                  </div>
+                  {onOpenWeeklySchedule && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsModalOpen(false);
+                        setEditingId(null);
+                        onOpenWeeklySchedule();
+                      }}
+                      className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900/60 dark:bg-[#1B2623] dark:text-emerald-300 whitespace-nowrap shrink-0 self-start sm:self-center"
+                    >
+                      Open Weekly Schedule
+                    </button>
+                  )}
                 </div>
               </div>
 

@@ -1,5 +1,7 @@
 export type NavSection =
   | 'overview'
+  | 'calendar'
+  | 'schedule'
   | 'courses'
   | 'students'
   | 'teachers'
@@ -7,9 +9,46 @@ export type NavSection =
   | 'grades'
   | 'announcements'
   | 'fees'
+  | 'accounts'
   | 'profiles';
 
-export type ActorRole = 'director' | 'teacher' | 'student' | 'parent';
+export type ActorRole =
+  | 'super_admin'
+  | 'director'
+  | 'secretary'
+  | 'teacher'
+  | 'student'
+  | 'parent';
+
+export const ALL_ROLES: ActorRole[] = [
+  'super_admin',
+  'director',
+  'secretary',
+  'teacher',
+  'student',
+  'parent',
+];
+
+export const SECRETARY_CREATABLE_ROLES: ActorRole[] = ['student', 'parent'];
+
+export interface UserAccount {
+  id: string;
+  email: string;
+  fullName: string;
+  role: ActorRole;
+  phone: string;
+  title: string;
+  office: string;
+  bio: string;
+  avatarUrl: string;
+  linkedEntityId: string | null;
+  isActive: boolean;
+  hasPassword: boolean;
+  authProvider: 'password' | 'google' | 'both';
+  createdByAccountId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface ActiveActorSession {
   role: ActorRole;
@@ -19,6 +58,8 @@ export interface ActiveActorSession {
 export type StudentStatus = 'Active' | 'On Leave' | 'Graduated';
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Excused';
 export type FeeStatus = 'Paid' | 'Pending' | 'Overdue';
+export type FeeScheduleStatus = 'Pending Approval' | 'Approved' | 'Rejected';
+export type FeePaymentPlan = 'Full Semester' | 'Monthly';
 export type SubjectColor = 'blue' | 'emerald' | 'violet' | 'amber';
 
 export interface DirectorProfile {
@@ -30,6 +71,7 @@ export interface DirectorProfile {
   phone: string;
   office: string;
   bio: string;
+  avatarUrl?: string;
 }
 
 export interface ParentProfile {
@@ -42,6 +84,7 @@ export interface ParentProfile {
   address: string;
   studentIds: string[];
   notes?: string;
+  avatarUrl?: string;
 }
 
 export interface Student {
@@ -58,6 +101,7 @@ export interface Student {
   attendanceRate: number;
   status: StudentStatus;
   bio?: string;
+  avatarUrl?: string;
 }
 
 export interface Teacher {
@@ -72,6 +116,7 @@ export interface Teacher {
   status: 'Active' | 'Sabbatical';
   office?: string;
   bio?: string;
+  avatarUrl?: string;
 }
 
 export interface SchoolClass {
@@ -88,6 +133,28 @@ export interface SchoolClass {
   enrolledCount: number;
   progress: number;
   color: SubjectColor;
+}
+
+export type ScheduleDay =
+  | 'Monday'
+  | 'Tuesday'
+  | 'Wednesday'
+  | 'Thursday'
+  | 'Friday';
+
+export interface ClassScheduleSlot {
+  id: string;
+  classId: string;
+  teacherId: string;
+  dayOfWeek: ScheduleDay;
+  periodNumber: number;
+  startTime: string;
+  endTime: string;
+  room: string;
+  academicYearId?: string;
+  createdByAccountId: string;
+  createdByName: string;
+  updatedAt: string;
 }
 
 export interface AttendanceRecord {
@@ -109,11 +176,56 @@ export interface GradeRecord {
   coursework: number;
 }
 
+export interface AcademicYearSchedule {
+  id: string;
+  academicYear: string;
+  yearStartDate: string;
+  yearEndDate: string;
+  sem1StartDate: string;
+  sem1EndDate: string;
+  sem1Months: number;
+  sem2StartDate: string;
+  sem2EndDate: string;
+  sem2Months: number;
+  isActive: boolean;
+  notes: string;
+  createdByAccountId: string;
+  createdByName: string;
+  updatedAt: string;
+}
+
+export interface FeeSchedule {
+  id: string;
+  academicYearId?: string;
+  gradeLevel: string;
+  academicYear: string;
+  semester: string;
+  semesterAmount: number;
+  monthsCount: number;
+  monthlyAmount: number;
+  startDate?: string;
+  endDate?: string;
+  status: FeeScheduleStatus;
+  setByAccountId: string;
+  setByName: string;
+  approvedByAccountId?: string;
+  approvedByName?: string;
+  approvedAt?: string;
+  directorNote: string;
+  updatedAt: string;
+}
+
 export interface FeeInvoice {
   id: string;
   invoiceNumber: string;
   studentId: string;
+  scheduleId?: string;
+  gradeLevel: string;
+  academicYear: string;
   term: string;
+  paymentPlan: FeePaymentPlan;
+  installmentNumber?: number;
+  installmentLabel: string;
   amount: number;
   dueDate: string;
   paidDate?: string;
@@ -138,15 +250,43 @@ export interface Announcement {
   author: string;
 }
 
+export type HolidayCategory = 'National' | 'Religious';
+export type HolidayTradition = 'National' | 'Orthodox Christian' | 'Islamic';
+
+export interface EthiopianHoliday {
+  id: string;
+  name: string;
+  localName: string;
+  date: string;
+  ethiopianDate: string;
+  category: HolidayCategory;
+  tradition: HolidayTradition;
+  isLunarEstimated?: boolean;
+  schoolClosed: boolean;
+  enabled: boolean;
+  description: string;
+}
+
+export interface HolidaySyncState {
+  enabled: boolean;
+  autoMarkExcused: boolean;
+  lastSyncedAt: string;
+  holidays: EthiopianHoliday[];
+}
+
 export interface SchoolDatabase {
-  director: DirectorProfile;
+  director: DirectorProfile | null;
   parents: ParentProfile[];
   students: Student[];
   teachers: Teacher[];
   classes: SchoolClass[];
+  classSchedules: ClassScheduleSlot[];
   attendance: AttendanceRecord[];
   grades: GradeRecord[];
+  academicYears: AcademicYearSchedule[];
+  feeSchedules: FeeSchedule[];
   fees: FeeInvoice[];
   events: AcademicEvent[];
   announcements: Announcement[];
+  holidaySync: HolidaySyncState;
 }

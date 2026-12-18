@@ -4,12 +4,18 @@ import { Announcement } from '../types/school';
 
 interface AnnouncementsViewProps {
   announcements: Announcement[];
+  authorName: string;
+  canPostAnnouncements: boolean;
+  canDeleteAnnouncements: boolean;
   onAddAnnouncement: (ann: Omit<Announcement, 'id'>) => void;
   onDeleteAnnouncement: (id: string) => void;
 }
 
 export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   announcements,
+  authorName,
+  canPostAnnouncements,
+  canDeleteAnnouncements,
   onAddAnnouncement,
   onDeleteAnnouncement,
 }) => {
@@ -18,17 +24,16 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     title: '',
     message: '',
     audience: 'All Teachers & Students',
-    author: 'Dr. Selamawit Bekele',
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formState.title.trim() || !formState.message.trim()) return;
+    if (!canPostAnnouncements || !formState.title.trim() || !formState.message.trim()) return;
     onAddAnnouncement({
       title: formState.title.trim(),
       message: formState.message.trim(),
       audience: formState.audience,
-      author: formState.author.trim() || 'School Office',
+      author: authorName || 'School Office',
       date: new Date().toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -39,7 +44,6 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
       title: '',
       message: '',
       audience: 'All Teachers & Students',
-      author: 'Dr. Selamawit Bekele',
     });
     setIsModalOpen(false);
   };
@@ -56,14 +60,16 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          Post Notice
-        </button>
+        {canPostAnnouncements && (
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            Post Notice
+          </button>
+        )}
       </div>
 
       <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:divide-[#2B3B36] dark:border-[#2B3B36] dark:bg-[#1B2623]">
@@ -103,20 +109,22 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onDeleteAnnouncement(item.id)}
-                aria-label={`Delete ${item.title}`}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center self-end rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 sm:self-start dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {canDeleteAnnouncements && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteAnnouncement(item.id)}
+                  aria-label={`Delete ${item.title}`}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center self-end rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 sm:self-start dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
             </div>
           ))
         )}
       </div>
 
-      {isModalOpen && (
+      {canPostAnnouncements && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
