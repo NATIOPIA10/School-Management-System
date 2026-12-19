@@ -87,6 +87,8 @@ export interface ParentProfile {
   avatarUrl?: string;
 }
 
+export type StudentStream = '' | 'Natural Science' | 'Social Science';
+
 export interface Student {
   id: string;
   studentCode: string;
@@ -94,6 +96,7 @@ export interface Student {
   email: string;
   gradeLevel: string;
   section: string;
+  stream?: StudentStream;
   guardianName: string;
   guardianPhone: string;
   enrollmentDate: string;
@@ -264,6 +267,8 @@ export interface EthiopianHoliday {
   isLunarEstimated?: boolean;
   schoolClosed: boolean;
   enabled: boolean;
+  restDaysBefore?: number;
+  restDaysAfter?: number;
   description: string;
 }
 

@@ -21,22 +21,32 @@ import {
   ETHIOPIAN_CURRICULUM_SUBJECTS,
   formatGradeSectionLabel,
   getClassStreamLabel,
+  getDepartmentForSubject,
   GRADE_LEVEL_OPTIONS,
   matchCurriculumSubject,
   SECTION_OPTIONS,
+  validateTeacherAssignmentForClass,
   type CurriculumSubject,
   type PrepStream,
 } from '../data/ethiopianCurriculum';
-import { SchoolClass, SubjectColor, Teacher } from '../types/school';
+import { ActorRole, SchoolClass, SubjectColor, Teacher } from '../types/school';
 
 interface CoursesViewProps {
   classes: SchoolClass[];
   teachers: Teacher[];
+  userRole: ActorRole;
+  studentClassLabel?: string;
   canManageClasses: boolean;
   canDeleteClasses: boolean;
   canUpdateProgress: boolean;
   canViewTeacherProfiles: boolean;
   onAddCourse: (course: Omit<SchoolClass, 'id'>) => void;
+  onAddCoursesBulk?: (
+    items: Array<Omit<SchoolClass, 'id'>>
+  ) => Promise<
+    | { ok: true; createdCount: number; skipped: Array<{ code: string; reason: string }> }
+    | { ok: false; error: string }
+  >;
   onUpdateProgress: (id: string, progress: number) => void;
   onUpdateCourse: (id: string, updated: Partial<SchoolClass>) => void;
   onDeleteCourse: (id: string) => void;
@@ -118,17 +128,23 @@ const EMPTY_FORM = {
 export const CoursesView: React.FC<CoursesViewProps> = ({
   classes,
   teachers,
+  userRole,
+  studentClassLabel,
   canManageClasses,
   canDeleteClasses,
   canUpdateProgress,
   canViewTeacherProfiles,
   onAddCourse,
+  onAddCoursesBulk,
   onUpdateProgress,
   onUpdateCourse,
   onDeleteCourse,
   onOpenTeacherProfile,
   onOpenWeeklySchedule,
 }) => {
+  const isTeacherView = userRole === 'teacher';
+  const isStudentView = userRole === 'student';
+  const isScopedPersonalView = isTeacherView || isStudentView;
   const [query, setQuery] = useState('');
   const [divisionFilter, setDivisionFilter] = useState<DivisionFilter>('All');
   const [streamFilter, setStreamFilter] = useState<StreamFilter>('All');
@@ -142,6 +158,16 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   const [selectedGrade, setSelectedGrade] = useState<string>('Grade 10');
   const [selectedSection, setSelectedSection] = useState<string>('A');
   const [selectedStream, setSelectedStream] = useState<PrepStream>('Common');
+  const [selectedTargets, setSelectedTargets] = useState<string[]>(['Grade 10|A']);
+  const [bulkCodePrefix, setBulkCodePrefix] = useState<string>('MATH');
+  const [bulkSubjectName, setBulkSubjectName] = useState<string>('Mathematics');
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState<{
+    createdCount: number;
+    skipped: Array<{ code: string; reason: string }>;
+    subjectName: string;
+  } | null>(null);
   const [formState, setFormState] = useState({
     ...EMPTY_FORM,
     teacherId: teachers[0]?.id ?? '',
@@ -211,6 +237,148 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     return { hsCount, prepCount, avgProgress, totalStudents };
   }, [classes]);
 
+  const getEligibleTeachers = (
+    classCode: string,
+    className: string,
+    excludeClassId?: string
+  ) =>
+    teachers.filter(
+      (t) =>
+        validateTeacherAssignmentForClass(
+          t,
+          { code: classCode, name: className },
+          classes,
+          excludeClassId
+        ).ok
+    );
+
+  const modalRequiredDepartment = useMemo(
+    () => getDepartmentForSubject(formState.code, formState.name),
+    [formState.code, formState.name]
+  );
+
+  const modalEligibleTeachers = useMemo(
+    () =>
+      teachers.filter(
+        (t) =>
+          validateTeacherAssignmentForClass(
+            t,
+            { code: formState.code, name: formState.name },
+            classes,
+            editingId ?? undefined
+          ).ok
+      ),
+    [teachers, formState.code, formState.name, classes, editingId]
+  );
+
+  const modalTeacherValidation = useMemo(() => {
+    if (!formState.teacherId) return { ok: true, requiredDepartment: modalRequiredDepartment };
+    const chosen = teacherMap.get(formState.teacherId);
+    if (!chosen) return { ok: true, requiredDepartment: modalRequiredDepartment };
+    return validateTeacherAssignmentForClass(
+      chosen,
+      { code: formState.code, name: formState.name },
+      classes,
+      editingId ?? undefined
+    );
+  }, [formState.teacherId, formState.code, formState.name, teacherMap, classes, editingId, modalRequiredDepartment]);
+
+  const existingClassCodes = useMemo(
+    () => new Set(classes.map((c) => c.code.trim().toUpperCase())),
+    [classes]
+  );
+
+  const deriveCodePrefix = (rawCode: string, rawName: string): string => {
+    const cleaned = rawCode.trim().toUpperCase();
+    if (cleaned) {
+      return cleaned.split('-')[0].replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'SUBJ';
+    }
+    return rawName
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 4) || 'SUBJ';
+  };
+
+  const buildEntryForTarget = (
+    targetKey: string,
+    overrideSubject?: CurriculumSubject,
+    overrideStream?: PrepStream,
+    overridePrefix?: string,
+    overrideName?: string
+  ) => {
+    const [grade, section] = targetKey.split('|');
+    const gradeNum = Number(/\d+/.exec(grade)?.[0] ?? 10);
+    const sub =
+      overrideSubject ??
+      ETHIOPIAN_CURRICULUM_SUBJECTS.find((s) => s.id === selectedCurriculumId);
+    const baseStream: PrepStream =
+      overrideStream ?? (sub ? sub.grades11to12Stream : selectedStream);
+    const effectiveStream: PrepStream = gradeNum >= 11 ? baseStream : 'Common';
+    const prefix = (
+      overridePrefix ??
+      (sub ? sub.codePrefix : bulkCodePrefix || deriveCodePrefix(formState.code, formState.name))
+    )
+      .trim()
+      .toUpperCase();
+    const baseName = (overrideName ?? (sub ? sub.name : bulkSubjectName || formState.name)).trim();
+    const code = buildSuggestedClassCode(prefix || 'SUBJ', grade, section, effectiveStream);
+    const name =
+      gradeNum >= 11 && effectiveStream !== 'Common'
+        ? `${baseName} (${grade} · ${effectiveStream})`
+        : `${baseName} (${grade})`;
+    const gradeLevel = formatGradeSectionLabel(grade, section, effectiveStream);
+    return { grade, section, code, name, gradeLevel };
+  };
+
+  const toggleTarget = (targetKey: string) => {
+    setModalError(null);
+    setSelectedTargets((prev) => {
+      const next = prev.includes(targetKey)
+        ? prev.filter((k) => k !== targetKey)
+        : [...prev, targetKey];
+      if (next.length === 1) {
+        const entry = buildEntryForTarget(next[0]);
+        setSelectedGrade(entry.grade);
+        setSelectedSection(entry.section);
+        setFormState((fs) => ({
+          ...fs,
+          code: entry.code,
+          name: entry.name,
+          gradeLevel: entry.gradeLevel,
+        }));
+      }
+      return next;
+    });
+  };
+
+  const toggleGradeTargets = (grade: string) => {
+    setModalError(null);
+    const gradeKeys = SECTION_OPTIONS.map((sec) => `${grade}|${sec}`).filter((key) => {
+      const preview = buildEntryForTarget(key);
+      return !existingClassCodes.has(preview.code);
+    });
+    if (gradeKeys.length === 0) return;
+    setSelectedTargets((prev) => {
+      const allSelected = gradeKeys.every((k) => prev.includes(k));
+      if (allSelected) {
+        return prev.filter((k) => !gradeKeys.includes(k));
+      }
+      return Array.from(new Set([...prev, ...gradeKeys]));
+    });
+  };
+
+  const selectDivisionTargets = (grades: readonly string[]) => {
+    setModalError(null);
+    const keys = grades.flatMap((g) =>
+      SECTION_OPTIONS.map((sec) => `${g}|${sec}`).filter((key) => {
+        const preview = buildEntryForTarget(key);
+        return !existingClassCodes.has(preview.code);
+      })
+    );
+    setSelectedTargets(keys);
+  };
+
   const applyCurriculumPreset = (
     subject: CurriculumSubject,
     grade: string,
@@ -221,44 +389,79 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     const effectiveStream: PrepStream =
       gradeNum >= 11 ? stream : 'Common';
     const gradeLabel = formatGradeSectionLabel(grade, section, effectiveStream);
+    const nextCode = buildSuggestedClassCode(subject.codePrefix, grade, section, effectiveStream);
+    const nextName =
+      gradeNum >= 11 && effectiveStream !== 'Common'
+        ? `${subject.name} (${grade} · ${effectiveStream})`
+        : `${subject.name} (${grade})`;
+    const eligible = getEligibleTeachers(nextCode, nextName, editingId ?? undefined);
     setSelectedCurriculumId(subject.id);
     setSelectedGrade(grade);
     setSelectedSection(section);
-    setSelectedStream(effectiveStream);
-    setFormState((prev) => ({
-      ...prev,
-      code: buildSuggestedClassCode(subject.codePrefix, grade, section, effectiveStream),
-      name:
-        gradeNum >= 11 && effectiveStream !== 'Common'
-          ? `${subject.name} (${grade} · ${effectiveStream})`
-          : `${subject.name} (${grade})`,
-      gradeLevel: gradeLabel,
-      room: subject.defaultRoom,
-      topic: subject.defaultTopic,
-      color: subject.color,
-    }));
+    setSelectedStream(subject.grades11to12Stream);
+    setBulkCodePrefix(subject.codePrefix);
+    setBulkSubjectName(subject.name);
+    setSelectedTargets((prev) =>
+      prev.filter((key) => {
+        const preview = buildEntryForTarget(
+          key,
+          subject,
+          subject.grades11to12Stream,
+          subject.codePrefix,
+          subject.name
+        );
+        return !existingClassCodes.has(preview.code);
+      })
+    );
+    setModalError(null);
+    setFormState((prev) => {
+      const stillEligible = eligible.some((t) => t.id === prev.teacherId);
+      return {
+        ...prev,
+        code: nextCode,
+        name: nextName,
+        gradeLevel: gradeLabel,
+        room: subject.defaultRoom,
+        topic: subject.defaultTopic,
+        color: subject.color,
+        teacherId: stillEligible ? prev.teacherId : eligible[0]?.id ?? '',
+      };
+    });
   };
 
   const openAddModal = (presetSubject?: CurriculumSubject) => {
     setEditingId(null);
-    const baseTeacherId = teachers[0]?.id ?? '';
+    setModalError(null);
+    const initialGrade = divisionFilter === 'Preparatory' ? 'Grade 11' : 'Grade 10';
     if (presetSubject) {
-      const initialGrade =
-        divisionFilter === 'Preparatory' ? 'Grade 11' : 'Grade 10';
       const initialStream = presetSubject.grades11to12Stream;
       setFormState({
         ...EMPTY_FORM,
-        teacherId: baseTeacherId,
+        teacherId: '',
       });
       applyCurriculumPreset(presetSubject, initialGrade, 'A', initialStream);
+      const firstFree = SECTION_OPTIONS.map((sec) => `${initialGrade}|${sec}`).find((key) => {
+        const preview = buildEntryForTarget(
+          key,
+          presetSubject,
+          initialStream,
+          presetSubject.codePrefix,
+          presetSubject.name
+        );
+        return !existingClassCodes.has(preview.code);
+      });
+      setSelectedTargets(firstFree ? [firstFree] : []);
     } else {
       setSelectedCurriculumId('');
-      setSelectedGrade(divisionFilter === 'Preparatory' ? 'Grade 11' : 'Grade 10');
+      setSelectedGrade(initialGrade);
       setSelectedSection('A');
       setSelectedStream('Common');
+      setBulkCodePrefix('');
+      setBulkSubjectName('');
+      setSelectedTargets([`${initialGrade}|A`]);
       setFormState({
         ...EMPTY_FORM,
-        teacherId: baseTeacherId,
+        teacherId: '',
       });
     }
     setIsModalOpen(true);
@@ -266,6 +469,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
   const openEditModal = (course: SchoolClass) => {
     setEditingId(course.id);
+    setModalError(null);
     setFormState({
       code: course.code,
       name: course.name,
@@ -283,22 +487,97 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formState.name.trim() || !formState.code.trim()) return;
+    if (!modalTeacherValidation.ok) return;
 
     const capacity = Math.max(5, Number(formState.capacity) || 35);
     const enrolledCount = Math.min(capacity, Math.max(0, Number(formState.enrolledCount) || 0));
     const progress = Math.min(100, Math.max(0, Number(formState.progress) || 0));
 
+    if (editingId) {
+      if (!formState.name.trim() || !formState.code.trim()) return;
+      onUpdateCourse(editingId, {
+        code: formState.code.trim().toUpperCase(),
+        name: formState.name.trim(),
+        topic: formState.topic.trim() || 'Core Syllabus Chapter',
+        gradeLevel: formState.gradeLevel.trim(),
+        room: formState.room.trim() || 'Main Block',
+        schedule: formState.schedule,
+        timeSlot: formState.timeSlot,
+        teacherId: formState.teacherId,
+        capacity,
+        enrolledCount,
+        progress,
+        color: formState.color,
+      });
+      setIsModalOpen(false);
+      setEditingId(null);
+      return;
+    }
+
+    // Adding a new subject to multiple checked classes
+    if (selectedTargets.length > 1) {
+      const effectiveName = (bulkSubjectName || formState.name).trim();
+      if (!effectiveName) {
+        setModalError('Please choose an official subject or enter a subject name.');
+        return;
+      }
+      if (!onAddCoursesBulk) {
+        setModalError('Bulk assignment is not available right now.');
+        return;
+      }
+      const items: Array<Omit<SchoolClass, 'id'>> = selectedTargets.map((key) => {
+        const entry = buildEntryForTarget(key);
+        return {
+          code: entry.code,
+          name: entry.name,
+          topic: formState.topic.trim() || 'Core Syllabus Chapter',
+          gradeLevel: entry.gradeLevel,
+          room: formState.room.trim() || 'Main Block',
+          schedule: 'Pending Registrar',
+          timeSlot: 'Not scheduled yet',
+          teacherId: formState.teacherId,
+          capacity,
+          enrolledCount,
+          progress,
+          color: formState.color,
+        };
+      });
+
+      setModalError(null);
+      setBulkSubmitting(true);
+      const result = await onAddCoursesBulk(items);
+      setBulkSubmitting(false);
+
+      if (!result.ok) {
+        setModalError(result.error);
+        return;
+      }
+
+      setBulkNotice({
+        createdCount: result.createdCount,
+        skipped: result.skipped,
+        subjectName: effectiveName,
+      });
+      setIsModalOpen(false);
+      setEditingId(null);
+      return;
+    }
+
+    // Single class creation
+    if (!formState.name.trim() || !formState.code.trim()) {
+      setModalError('Please enter a class code and subject name.');
+      return;
+    }
     const payload: Omit<SchoolClass, 'id'> = {
       code: formState.code.trim().toUpperCase(),
       name: formState.name.trim(),
       topic: formState.topic.trim() || 'Core Syllabus Chapter',
       gradeLevel: formState.gradeLevel.trim(),
       room: formState.room.trim() || 'Main Block',
-      schedule: editingId ? formState.schedule : 'Pending Registrar',
-      timeSlot: editingId ? formState.timeSlot : 'Not scheduled yet',
+      schedule: 'Pending Registrar',
+      timeSlot: 'Not scheduled yet',
       teacherId: formState.teacherId,
       capacity,
       enrolledCount,
@@ -306,12 +585,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       color: formState.color,
     };
 
-    if (editingId) {
-      onUpdateCourse(editingId, payload);
-    } else {
-      onAddCourse(payload);
-    }
-
+    onAddCourse(payload);
     setIsModalOpen(false);
     setEditingId(null);
   };
@@ -327,30 +601,87 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-[#E6ECE9]">
-            Subjects &amp; Classes
+            {isTeacherView
+              ? 'My Assigned Subjects & Classes'
+              : isStudentView
+              ? 'My Subjects & Classes'
+              : 'Subjects & Classes'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-[#8FA49C]">
-            {classes.length} total classes ({stats.hsCount} High School · {stats.prepCount} Preparatory) ·{' '}
-            <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-              {stats.avgProgress}%
-            </span>{' '}
-            average syllabus done
+            {isStudentView ? (
+              <>
+                {studentClassLabel ? `${studentClassLabel} · ` : ''}
+                {classes.length} {classes.length === 1 ? 'subject' : 'subjects'} in your class ·{' '}
+                <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {stats.avgProgress}%
+                </span>{' '}
+                average syllabus done
+              </>
+            ) : (
+              <>
+                {classes.length} {isTeacherView ? 'assigned' : 'total'}{' '}
+                {classes.length === 1 ? 'class' : 'classes'} ({stats.hsCount} High School ·{' '}
+                {stats.prepCount} Preparatory) ·{' '}
+                <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {stats.avgProgress}%
+                </span>{' '}
+                average syllabus done
+              </>
+            )}
           </p>
         </div>
 
-        {canManageClasses && (
-          <button
-            type="button"
-            onClick={() => openAddModal()}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            Add Subject
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isScopedPersonalView && onOpenWeeklySchedule && (
+            <button
+              type="button"
+              onClick={onOpenWeeklySchedule}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-50 dark:border-[#344640] dark:bg-[#1B2623] dark:text-emerald-300 dark:hover:bg-[#23302C] whitespace-nowrap shrink-0"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              My Weekly Schedule
+            </button>
+          )}
+          {canManageClasses && (
+            <button
+              type="button"
+              onClick={() => openAddModal()}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              Add Subject
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Ethiopian Grades 9–12 Curriculum Reference & Coverage */}
+      {bulkNotice && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-[#172621] dark:text-emerald-200">
+          <div>
+            <span className="font-semibold">
+              Added {bulkNotice.subjectName} to {bulkNotice.createdCount}{' '}
+              {bulkNotice.createdCount === 1 ? 'class' : 'classes'}.
+            </span>
+            {bulkNotice.skipped.length > 0 && (
+              <span className="ml-1 text-emerald-800/80 dark:text-emerald-300/80">
+                Skipped {bulkNotice.skipped.length} already existing (
+                {bulkNotice.skipped.map((s) => s.code).join(', ')}).
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setBulkNotice(null)}
+            aria-label="Dismiss notice"
+            className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-[#23302C]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Ethiopian Grades 9–12 Curriculum Reference & Coverage (hidden for teachers & students so they only see their own courses) */}
+      {!isScopedPersonalView && (
       <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-white dark:border-[#2B3B36] dark:bg-[#1B2623]">
         <button
           type="button"
@@ -509,32 +840,35 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {/* Easy Filter & Search Toolbar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-emerald-100 bg-white p-3.5 dark:border-[#2B3B36] dark:bg-[#1B2623] lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-[#2B3B36] dark:bg-[#131B19]">
-            {(
-              [
-                { id: 'All', label: 'All Classes' },
-                { id: 'High School', label: 'High School (9–10)' },
-                { id: 'Preparatory', label: 'Preparatory (11–12)' },
-              ] as Array<{ id: DivisionFilter; label: string }>
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setDivisionFilter(tab.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  divisionFilter === tab.id
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-[#23302C] dark:text-[#E6ECE9]'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-[#8FA49C] dark:hover:text-[#E6ECE9]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          {!isStudentView && (
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-[#2B3B36] dark:bg-[#131B19]">
+              {(
+                [
+                  { id: 'All', label: 'All Classes' },
+                  { id: 'High School', label: 'High School (9–10)' },
+                  { id: 'Preparatory', label: 'Preparatory (11–12)' },
+                ] as Array<{ id: DivisionFilter; label: string }>
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setDivisionFilter(tab.id)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    divisionFilter === tab.id
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-[#23302C] dark:text-[#E6ECE9]'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-[#8FA49C] dark:hover:text-[#E6ECE9]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <select
             aria-label="Filter by stream or subject group"
@@ -550,19 +884,21 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <option value="Common">Common (All Streams)</option>
           </select>
 
-          <select
-            aria-label="Filter by teacher"
-            value={teacherFilter}
-            onChange={(e) => setTeacherFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none dark:border-[#2B3B36] dark:bg-[#131B19] dark:text-[#D5E0DC]"
-          >
-            <option value="All">All Teachers</option>
-            {teachers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.fullName}
-              </option>
-            ))}
-          </select>
+          {!isScopedPersonalView && (
+            <select
+              aria-label="Filter by teacher"
+              value={teacherFilter}
+              onChange={(e) => setTeacherFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-emerald-600 focus:outline-none dark:border-[#2B3B36] dark:bg-[#131B19] dark:text-[#D5E0DC]"
+            >
+              <option value="All">All Teachers</option>
+              {teachers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.fullName}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="relative w-full lg:w-72">
@@ -571,7 +907,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search subject, code, room, or teacher..."
+            placeholder={
+              isScopedPersonalView
+                ? 'Search my subject, code, or room...'
+                : 'Search subject, code, room, or teacher...'
+            }
             className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none dark:border-[#2B3B36] dark:bg-[#131B19] dark:text-[#E6ECE9]"
           />
         </div>
@@ -581,23 +921,35 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-emerald-100 bg-white px-6 py-12 text-center dark:border-[#2B3B36] dark:bg-[#1B2623]">
           <p className="text-sm font-medium text-slate-900 dark:text-[#E6ECE9]">
-            No subjects match your current filter
+            {isTeacherView && classes.length === 0
+              ? 'No subjects or classes are assigned to you yet'
+              : isStudentView && classes.length === 0
+              ? 'No subjects are added for your grade and section yet'
+              : 'No subjects match your current filter'}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-[#8FA49C]">
-            Clear your search or add a new High School / Preparatory subject.
+            {isTeacherView && classes.length === 0
+              ? 'Once the Director or Super Admin assigns your classes, they will appear here so you can track syllabus progress.'
+              : isStudentView && classes.length === 0
+              ? 'Once the school creates subjects for your class, they will appear here automatically.'
+              : isScopedPersonalView
+              ? 'Clear your search or filters to view all of your subjects.'
+              : 'Clear your search or add a new High School / Preparatory subject.'}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setQuery('');
-              setDivisionFilter('All');
-              setStreamFilter('All');
-              setTeacherFilter('All');
-            }}
-            className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-[#344640] dark:text-[#D5E0DC] dark:hover:bg-[#23302C]"
-          >
-            Show All Classes
-          </button>
+          {!(isScopedPersonalView && classes.length === 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setDivisionFilter('All');
+                setStreamFilter('All');
+                setTeacherFilter('All');
+              }}
+              className="mt-4 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-[#344640] dark:text-[#D5E0DC] dark:hover:bg-[#23302C]"
+            >
+              {isScopedPersonalView ? 'Show All My Subjects' : 'Show All Classes'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -723,20 +1075,53 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         Teacher:
                       </span>
                       {canManageClasses ? (
-                        <select
-                          aria-label={`Assign teacher for ${course.name}`}
-                          value={course.teacherId}
-                          onChange={(e) =>
-                            onUpdateCourse(course.id, { teacherId: e.target.value })
-                          }
-                          className="max-w-[200px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                        >
-                          {teachers.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.fullName}
-                            </option>
-                          ))}
-                        </select>
+                        (() => {
+                          const eligibleForCard = teachers.filter(
+                            (t) =>
+                              validateTeacherAssignmentForClass(
+                                t,
+                                { code: course.code, name: course.name },
+                                classes,
+                                course.id
+                              ).ok
+                          );
+                          const currentIsEligible =
+                            !course.teacherId ||
+                            eligibleForCard.some((t) => t.id === course.teacherId);
+                          const currentTeacher = teacherMap.get(course.teacherId);
+                          const requiredDept = getDepartmentForSubject(course.code, course.name);
+                          return (
+                            <select
+                              aria-label={`Assign teacher for ${course.name}`}
+                              title={
+                                requiredDept
+                                  ? `Only ${requiredDept} teachers can teach this subject`
+                                  : 'Assign teacher'
+                              }
+                              value={course.teacherId}
+                              onChange={(e) =>
+                                onUpdateCourse(course.id, { teacherId: e.target.value })
+                              }
+                              className={`max-w-[220px] truncate rounded-lg border px-2.5 py-1 text-xs font-medium focus:border-emerald-600 focus:outline-none dark:bg-[#131B19] dark:text-[#E6ECE9] ${
+                                !currentIsEligible
+                                  ? 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:text-amber-200'
+                                  : 'border-slate-200 bg-white text-slate-800 dark:border-[#344640]'
+                              }`}
+                            >
+                              <option value="">Unassigned</option>
+                              {!currentIsEligible && currentTeacher && (
+                                <option value={currentTeacher.id}>
+                                  {currentTeacher.fullName} (Mismatch: {currentTeacher.department})
+                                </option>
+                              )}
+                              {eligibleForCard.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.fullName}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        })()
                       ) : (
                         <span className="truncate text-xs font-medium text-slate-800 dark:text-[#E6ECE9]">
                           {teacher?.fullName ?? 'Assigned Teacher'}
@@ -816,16 +1201,17 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       {/* Add / Edit Subject Modal */}
       {canManageClasses && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-emerald-100 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-emerald-100 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-[#E6ECE9]">
-                {editingId ? 'Edit Subject & Class' : 'Add New Subject / Class'}
+                {editingId ? 'Edit Subject & Class' : 'Add Subject to One or More Classes'}
               </h2>
               <button
                 type="button"
                 onClick={() => {
                   setIsModalOpen(false);
                   setEditingId(null);
+                  setModalError(null);
                 }}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-[#23302C]"
               >
@@ -835,14 +1221,40 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               {!editingId && (
-                <div className="rounded-xl border border-emerald-100 bg-[#F6FAF8] p-3.5 space-y-3 dark:border-[#2B3B36] dark:bg-[#131B19]">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
-                    Ethiopian Curriculum Quick Fill (Grades 9–12)
+                <div className="space-y-3 rounded-xl border border-emerald-100 bg-[#F6FAF8] p-3.5 dark:border-[#2B3B36] dark:bg-[#131B19]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-400">
+                      1. Choose Subject &amp; Check Classes
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => selectDivisionTargets(['Grade 9', 'Grade 10'])}
+                        className="rounded border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-50 dark:border-emerald-900/60 dark:bg-[#1B2623] dark:text-emerald-300"
+                      >
+                        All High School (9–10)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectDivisionTargets(['Grade 11', 'Grade 12'])}
+                        className="rounded border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-50 dark:border-emerald-900/60 dark:bg-[#1B2623] dark:text-emerald-300"
+                      >
+                        All Preparatory (11–12)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTargets([])}
+                        className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-50 dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#B5C6BF]"
+                      >
+                        Clear
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                    <div className="sm:col-span-2">
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
                       <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
-                        Official Subject
+                        Official Curriculum Subject
                       </label>
                       <select
                         value={selectedCurriculumId}
@@ -863,7 +1275,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         }}
                         className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
                       >
-                        <option value="">Choose curriculum subject...</option>
+                        <option value="">Custom subject (type below)...</option>
                         <optgroup label="Core Academic Subjects">
                           {coreSubjects.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -880,115 +1292,30 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         </optgroup>
                       </select>
                     </div>
+
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
-                        Grade
-                      </label>
-                      <select
-                        value={selectedGrade}
-                        onChange={(e) => {
-                          const nextGrade = e.target.value;
-                          const sub = ETHIOPIAN_CURRICULUM_SUBJECTS.find(
-                            (s) => s.id === selectedCurriculumId
-                          );
-                          if (sub) {
-                            applyCurriculumPreset(
-                              sub,
-                              nextGrade,
-                              selectedSection,
-                              Number(/\d+/.exec(nextGrade)?.[0] ?? 10) >= 11
-                                ? sub.grades11to12Stream
-                                : 'Common'
-                            );
-                          } else {
-                            setSelectedGrade(nextGrade);
-                            setFormState((prev) => ({
-                              ...prev,
-                              gradeLevel: formatGradeSectionLabel(
-                                nextGrade,
-                                selectedSection,
-                                selectedStream
-                              ),
-                            }));
-                          }
-                        }}
-                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
-                      >
-                        {GRADE_LEVEL_OPTIONS.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
-                        Section
-                      </label>
-                      <select
-                        value={selectedSection}
-                        onChange={(e) => {
-                          const nextSec = e.target.value;
-                          const sub = ETHIOPIAN_CURRICULUM_SUBJECTS.find(
-                            (s) => s.id === selectedCurriculumId
-                          );
-                          if (sub) {
-                            applyCurriculumPreset(
-                              sub,
-                              selectedGrade,
-                              nextSec,
-                              selectedStream
-                            );
-                          } else {
-                            setSelectedSection(nextSec);
-                            setFormState((prev) => ({
-                              ...prev,
-                              gradeLevel: formatGradeSectionLabel(
-                                selectedGrade,
-                                nextSec,
-                                selectedStream
-                              ),
-                            }));
-                          }
-                        }}
-                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
-                      >
-                        {SECTION_OPTIONS.map((sec) => (
-                          <option key={sec} value={sec}>
-                            Section {sec}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  {(selectedGrade === 'Grade 11' || selectedGrade === 'Grade 12') && (
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 dark:text-[#B5C6BF]">
-                        Preparatory Stream (Grades 11–12)
+                        Preparatory Stream (for Grades 11–12)
                       </label>
                       <select
                         value={selectedStream}
                         onChange={(e) => {
                           const nextStream = e.target.value as PrepStream;
+                          setSelectedStream(nextStream);
                           const sub = ETHIOPIAN_CURRICULUM_SUBJECTS.find(
                             (s) => s.id === selectedCurriculumId
                           );
-                          if (sub) {
-                            applyCurriculumPreset(
+                          if (selectedTargets.length === 1) {
+                            const entry = buildEntryForTarget(
+                              selectedTargets[0],
                               sub,
-                              selectedGrade,
-                              selectedSection,
                               nextStream
                             );
-                          } else {
-                            setSelectedStream(nextStream);
                             setFormState((prev) => ({
                               ...prev,
-                              gradeLevel: formatGradeSectionLabel(
-                                selectedGrade,
-                                selectedSection,
-                                nextStream
-                              ),
+                              code: entry.code,
+                              name: entry.name,
+                              gradeLevel: entry.gradeLevel,
                             }));
                           }
                         }}
@@ -999,65 +1326,202 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         <option value="Common">Common (Both Streams)</option>
                       </select>
                     </div>
+                  </div>
+
+                  {/* Multi-class Checkbox Matrix */}
+                  <div className="divide-y divide-slate-200/70 rounded-lg border border-slate-200 bg-white dark:divide-[#2B3B36] dark:border-[#344640] dark:bg-[#1B2623]">
+                    {GRADE_LEVEL_OPTIONS.map((grade) => {
+                      const gradeNum = /\d+/.exec(grade)?.[0] ?? '';
+                      const isPrep = Number(gradeNum) >= 11;
+                      const gradeKeys = SECTION_OPTIONS.map((sec) => `${grade}|${sec}`);
+                      const availableKeys = gradeKeys.filter((k) => {
+                        const preview = buildEntryForTarget(k);
+                        return !existingClassCodes.has(preview.code);
+                      });
+                      const allGradeChecked =
+                        availableKeys.length > 0 &&
+                        availableKeys.every((k) => selectedTargets.includes(k));
+                      return (
+                        <div
+                          key={grade}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                        >
+                          <div className="min-w-[120px]">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-[#E6ECE9]">
+                              {grade}
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-[#8FA49C]">
+                              {isPrep ? `Preparatory · ${selectedStream}` : 'High School'}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {SECTION_OPTIONS.map((sec) => {
+                              const key = `${grade}|${sec}`;
+                              const preview = buildEntryForTarget(key);
+                              const alreadyAdded = existingClassCodes.has(preview.code);
+                              const checked = !alreadyAdded && selectedTargets.includes(key);
+                              return (
+                                <label
+                                  key={key}
+                                  title={
+                                    alreadyAdded
+                                      ? `${preview.code} is already added`
+                                      : `Add ${preview.code}`
+                                  }
+                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                    alreadyAdded
+                                      ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400 dark:border-[#2B3B36] dark:bg-[#131B19]/60 dark:text-[#6E857D]'
+                                      : checked
+                                      ? 'cursor-pointer border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-emerald-600 dark:bg-[#172621] dark:text-emerald-300'
+                                      : 'cursor-pointer border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40 dark:border-[#344640] dark:bg-[#131B19] dark:text-[#D5E0DC]'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    disabled={alreadyAdded}
+                                    checked={checked}
+                                    onChange={() => toggleTarget(key)}
+                                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                  />
+                                  <span>
+                                    {gradeNum}-{sec}
+                                  </span>
+                                  {alreadyAdded && (
+                                    <span className="text-[10px] font-normal">(Added)</span>
+                                  )}
+                                </label>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              disabled={availableKeys.length === 0}
+                              onClick={() => toggleGradeTargets(grade)}
+                              className="ml-1 text-[10px] font-medium text-emerald-700 hover:underline disabled:text-slate-300 disabled:no-underline dark:text-emerald-400 dark:disabled:text-[#4D615B]"
+                            >
+                              {allGradeChecked ? 'None' : 'All'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {selectedTargets.length > 1 && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-900 dark:border-emerald-900/60 dark:bg-[#172621] dark:text-emerald-200">
+                      <span className="font-semibold">
+                        Will add to {selectedTargets.length} classes:
+                      </span>{' '}
+                      <span className="font-mono">
+                        {selectedTargets.map((k) => buildEntryForTarget(k).code).join(', ')}
+                      </span>
+                    </div>
                   )}
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
-                    Class Code
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={formState.code}
-                    onChange={(e) => setFormState({ ...formState, code: e.target.value })}
-                    placeholder="BIO-10A"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                  />
+              {!editingId && selectedTargets.length > 1 ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                      Code Prefix
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      value={bulkCodePrefix}
+                      onChange={(e) =>
+                        setBulkCodePrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))
+                      }
+                      placeholder="MATH"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                      Subject Name
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      value={bulkSubjectName}
+                      onChange={(e) => {
+                        setBulkSubjectName(e.target.value);
+                        setFormState((prev) => ({ ...prev, name: e.target.value }));
+                      }}
+                      placeholder="e.g. Mathematics"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                    />
+                  </div>
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
-                    Subject Name
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={formState.name}
-                    onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                    placeholder="Biology (High School · Grade 10)"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                  />
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                        Class Code
+                      </label>
+                      <input
+                        required
+                        type="text"
+                        value={formState.code}
+                        onChange={(e) => {
+                          setFormState({ ...formState, code: e.target.value });
+                          if (!selectedCurriculumId) {
+                            setBulkCodePrefix(deriveCodePrefix(e.target.value, formState.name));
+                          }
+                        }}
+                        placeholder="BIO-10A"
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                        Subject Name
+                      </label>
+                      <input
+                        required
+                        type="text"
+                        value={formState.name}
+                        onChange={(e) => {
+                          setFormState({ ...formState, name: e.target.value });
+                          if (!selectedCurriculumId) {
+                            setBulkSubjectName(e.target.value);
+                          }
+                        }}
+                        placeholder="Biology (High School · Grade 10)"
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
-                    Grade &amp; Section
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={formState.gradeLevel}
-                    onChange={(e) => setFormState({ ...formState, gradeLevel: e.target.value })}
-                    placeholder="High School · Grade 10 (Sec A)"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
-                    Classroom / Lab
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.room}
-                    onChange={(e) => setFormState({ ...formState, room: e.target.value })}
-                    placeholder="Science Lab · Room 302"
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
-                  />
-                </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                      Grade &amp; Section
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      value={formState.gradeLevel}
+                      onChange={(e) => setFormState({ ...formState, gradeLevel: e.target.value })}
+                      placeholder="High School · Grade 10 (Sec A)"
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                  Classroom / Lab
+                </label>
+                <input
+                  type="text"
+                  value={formState.room}
+                  onChange={(e) => setFormState({ ...formState, room: e.target.value })}
+                  placeholder="Science Lab · Room 302"
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1080,14 +1544,42 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   <select
                     value={formState.teacherId}
                     onChange={(e) => setFormState({ ...formState, teacherId: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                    className={`mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none dark:bg-[#131B19] dark:text-[#E6ECE9] ${
+                      !modalTeacherValidation.ok
+                        ? 'border-rose-400 bg-rose-50 text-rose-900 dark:border-rose-700 dark:text-rose-200'
+                        : 'border-slate-200 bg-white text-slate-900 dark:border-[#344640]'
+                    }`}
                   >
-                    {teachers.map((t) => (
+                    <option value="">Unassigned (assign later)</option>
+                    {formState.teacherId &&
+                      !modalEligibleTeachers.some((t) => t.id === formState.teacherId) &&
+                      teacherMap.get(formState.teacherId) && (
+                        <option value={formState.teacherId}>
+                          {teacherMap.get(formState.teacherId)!.fullName} (Mismatch:{' '}
+                          {teacherMap.get(formState.teacherId)!.department})
+                        </option>
+                      )}
+                    {modalEligibleTeachers.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.fullName}
+                        {t.fullName} ({t.department})
                       </option>
                     ))}
                   </select>
+                  {!modalTeacherValidation.ok ? (
+                    <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                      {modalTeacherValidation.reason}
+                    </p>
+                  ) : modalRequiredDepartment ? (
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                      {modalEligibleTeachers.length > 0
+                        ? `Showing ${modalRequiredDepartment} teachers only — teachers can handle multiple subjects within this department.`
+                        : `No ${modalRequiredDepartment} teacher yet — leave unassigned or add a ${modalRequiredDepartment} teacher first.`}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                      Teachers can handle multiple subjects only within their related department.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1183,22 +1675,37 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 </div>
               </div>
 
+              {modalError && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
+                  {modalError}
+                </p>
+              )}
+
               <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 dark:border-[#2B3B36]">
                 <button
                   type="button"
+                  disabled={bulkSubmitting}
                   onClick={() => {
                     setIsModalOpen(false);
                     setEditingId(null);
+                    setModalError(null);
                   }}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                  disabled={!modalTeacherValidation.ok || bulkSubmitting || (!editingId && selectedTargets.length === 0)}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {editingId ? 'Save Changes' : 'Save Subject'}
+                  {bulkSubmitting
+                    ? 'Adding Classes...'
+                    : editingId
+                    ? 'Save Changes'
+                    : selectedTargets.length > 1
+                    ? `Add Subject to ${selectedTargets.length} Classes`
+                    : 'Save Subject'}
                 </button>
               </div>
             </form>

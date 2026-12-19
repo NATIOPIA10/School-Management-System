@@ -9,10 +9,14 @@ import {
   Unlock,
 } from 'lucide-react';
 import {
+  collectUniqueHolidayRestDates,
   downloadHolidaysIcs,
+  findHolidayForDate,
   formatGregorianShort,
+  getHolidayRestDaysSpan,
   toEthiopianDateLabel,
 } from '../data/ethiopianHolidays';
+import { doesStudentBelongToClass } from '../lib/teacherScope';
 import { EthiopianDatePicker } from './EthiopianDatePicker';
 import {
   AttendanceRecord,
@@ -74,10 +78,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 
   const classMap = new Map(classes.map((c) => [c.code, c]));
 
-  const matchingHoliday = useMemo(
-    () => holidaySync.holidays.find((h) => h.date === selectedDate) ?? null,
-    [holidaySync.holidays, selectedDate]
-  );
+  const holidayMatch = useMemo(() => {
+    const enabledMatch = findHolidayForDate(holidaySync.holidays, selectedDate, {
+      requireEnabled: true,
+    });
+    if (enabledMatch) return enabledMatch;
+    return findHolidayForDate(holidaySync.holidays, selectedDate);
+  }, [holidaySync.holidays, selectedDate]);
+
+  const matchingHoliday = holidayMatch?.holiday ?? null;
 
   const isHolidayClosedActive = Boolean(
     matchingHoliday && holidaySync.enabled && matchingHoliday.enabled
@@ -91,21 +100,31 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 
   const holidayDates = useMemo(
     () =>
-      new Set(
-        holidaySync.holidays
-          .filter((h) => holidaySync.enabled && h.enabled)
-          .map((h) => h.date)
-      ),
+      holidaySync.enabled
+        ? collectUniqueHolidayRestDates(holidaySync.holidays)
+        : new Set<string>(),
     [holidaySync.holidays, holidaySync.enabled]
   );
 
   const rows = useMemo(() => {
+    const chosenClassObj =
+      selectedClass !== 'All' ? classes.find((c) => c.code === selectedClass) : undefined;
     return students
+      .filter((student) =>
+        chosenClassObj ? doesStudentBelongToClass(student, chosenClassObj) : true
+      )
       .map((student) => {
         const record = attendance.find(
-          (a) => a.studentId === student.id && a.date === selectedDate
+          (a) =>
+            a.studentId === student.id &&
+            a.date === selectedDate &&
+            (!chosenClassObj || a.classCode === chosenClassObj.code)
         );
-        const classCode = record?.classCode ?? classes[0]?.code ?? 'GENERAL';
+        const matchingClass =
+          chosenClassObj ??
+          classes.find((c) => doesStudentBelongToClass(student, c)) ??
+          classes[0];
+        const classCode = record?.classCode ?? matchingClass?.code ?? 'GENERAL';
         const defaultStatus: AttendanceStatus =
           isHolidayClosedActive && holidaySync.autoMarkExcused ? 'Excused' : 'Present';
         return {
@@ -114,8 +133,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           status: record?.status ?? defaultStatus,
           note:
             record?.note ??
-            (isHolidayClosedActive && holidaySync.autoMarkExcused && matchingHoliday
-              ? `Holiday: ${matchingHoliday.name}`
+            (isHolidayClosedActive && holidaySync.autoMarkExcused && holidayMatch
+              ? holidayMatch.offset === -1
+                ? `Holiday Eve (1 day before): ${holidayMatch.holiday.name}`
+                : holidayMatch.offset === 1
+                ? `Day After Holiday: ${holidayMatch.holiday.name}`
+                : `Holiday: ${holidayMatch.holiday.name}`
               : undefined),
         };
       })
@@ -128,7 +151,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     selectedClass,
     isHolidayClosedActive,
     holidaySync.autoMarkExcused,
-    matchingHoliday,
+    holidayMatch,
   ]);
 
   const counts = useMemo(() => {
@@ -148,8 +171,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   };
 
   const handleApplyHoliday = () => {
-    if (!matchingHoliday) return;
-    onApplyHolidayExcused(selectedDate, matchingHoliday.name);
+    if (!holidayMatch) return;
+    const label =
+      holidayMatch.offset === -1
+        ? `${holidayMatch.holiday.name} (Day Before)`
+        : holidayMatch.offset === 1
+        ? `${holidayMatch.holiday.name} (Day After)`
+        : holidayMatch.holiday.name;
+    onApplyHolidayExcused(selectedDate, label);
     setAppliedBanner(true);
     window.setTimeout(() => setAppliedBanner(false), 2400);
   };
@@ -205,7 +234,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               </div>
               <div className="text-[11px] text-slate-500 dark:text-[#8FA49C]">
                 {holidaySync.enabled
-                  ? `${holidaySync.holidays.filter((h) => h.enabled).length} holidays synced · Last synced ${holidaySync.lastSyncedAt}`
+                  ? `${holidaySync.holidays.filter((h) => h.enabled).length} holidays (${holidayDates.size} rest days) synced · Last synced ${holidaySync.lastSyncedAt}`
                   : 'Holiday sync paused — regular attendance active on all dates'}
               </div>
             </div>
@@ -221,11 +250,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
             >
               <option value="">Jump to Ethiopian Holiday...</option>
-              {sortedHolidays.map((h) => (
-                <option key={h.id} value={h.date}>
-                  {formatGregorianShort(h.date)} — {h.name} ({h.category})
-                </option>
-              ))}
+              {sortedHolidays.map((h) => {
+                const span = getHolidayRestDaysSpan(h);
+                return (
+                  <option key={h.id} value={h.date}>
+                    {formatGregorianShort(h.date)} — {h.name} ({span.total > 1 ? `${span.total} days` : h.category})
+                  </option>
+                );
+              })}
             </select>
 
             {canManageHolidays && (
@@ -284,8 +316,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         </div>
       </section>
 
-      {/* Active Holiday Banner when selectedDate matches an Ethiopian Holiday */}
-      {matchingHoliday && isHolidayClosedActive && (
+      {/* Active Holiday Banner when selectedDate matches an Ethiopian Holiday or its ±1 rest day */}
+      {holidayMatch && matchingHoliday && isHolidayClosedActive && (
         <div className="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-[#EEF9F3] p-5 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-800/60 dark:bg-[#172621]">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
@@ -299,9 +331,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 <span className="text-xs font-medium text-emerald-800 dark:text-emerald-400">
                   {matchingHoliday.localName} · {matchingHoliday.category} ({matchingHoliday.tradition})
                 </span>
+                {holidayMatch.totalDays > 1 && (
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    · {holidayMatch.label} ({holidayMatch.totalDays}-day rest)
+                  </span>
+                )}
               </div>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-[#B5C6BF]">
-                {matchingHoliday.ethiopianDate} — {matchingHoliday.description}
+                {matchingHoliday.ethiopianDate}
+                {holidayMatch.totalDays > 1
+                  ? ` · Rest window: ${formatGregorianShort(holidayMatch.startDate)} – ${formatGregorianShort(holidayMatch.endDate)}`
+                  : ''}{' '}
+                — {matchingHoliday.description}
               </p>
               <p className="mt-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-400">
                 {overrideHoliday
@@ -407,6 +448,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                         </div>
                         <div className="font-mono text-xs text-slate-500 dark:text-[#8FA49C]">
                           {student.studentCode} · {student.gradeLevel}
+                          {student.stream ? ` · ${student.stream}` : ''}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 dark:text-[#B5C6BF]">

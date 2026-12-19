@@ -19,6 +19,7 @@ import {
   downloadHolidaysIcs,
   formatGregorianShort,
   formatRelativeDays,
+  getHolidayRestDaysSpan,
   SCHOOL_TODAY_ISO,
   toEthiopianDateLabel,
 } from '../data/ethiopianHolidays';
@@ -554,6 +555,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-100/70 pt-2.5 text-xs dark:border-[#2B3B36]">
                   <span className="font-mono text-[11px] text-slate-500 dark:text-[#8FA49C]">
                     {formatRelativeDays(holiday.date)} ·{' '}
+                    {(() => {
+                      const span = getHolidayRestDaysSpan(holiday);
+                      return span.total > 1
+                        ? `${span.total} rest days (${formatGregorianShort(span.startDate)} – ${formatGregorianShort(span.endDate)}) · `
+                        : '';
+                    })()}
                     {isSyncedActive ? 'Synced to Attendance' : 'Not synced'}
                   </span>
 

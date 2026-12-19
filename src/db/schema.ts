@@ -59,6 +59,7 @@ export const students = pgTable('students', {
   email: text('email').notNull().unique(),
   gradeLevel: text('grade_level').notNull(),
   section: text('section').notNull(),
+  stream: text('stream').notNull().default(''),
   guardianName: text('guardian_name').notNull(),
   guardianPhone: text('guardian_phone').notNull(),
   enrollmentDate: text('enrollment_date').notNull(),
@@ -254,6 +255,8 @@ export const ethiopianHolidays = pgTable('ethiopian_holidays', {
   isLunarEstimated: boolean('is_lunar_estimated').notNull().default(false),
   schoolClosed: boolean('school_closed').notNull().default(true),
   enabled: boolean('enabled').notNull().default(true),
+  restDaysBefore: integer('rest_days_before').notNull().default(0),
+  restDaysAfter: integer('rest_days_after').notNull().default(0),
   description: text('description').notNull(),
 });
 

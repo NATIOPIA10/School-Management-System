@@ -18,6 +18,11 @@ import {
   getTodayIso,
   isoToEthiopian,
 } from '../lib/ethiopianCalendar';
+import {
+  collectUniqueHolidayRestDates,
+  getHolidayRestDates,
+  getHolidayRestDaysSpan,
+} from '../data/ethiopianHolidays';
 import { AcademicYearSchedule, HolidaySyncState } from '../types/school';
 
 interface AcademicCalendarViewProps {
@@ -39,6 +44,11 @@ interface AcademicCalendarViewProps {
   onActivateAcademicYear: (id: string) => Promise<boolean>;
   onToggleHolidaySync: (enabled: boolean) => void;
   onToggleHolidayItem: (holidayId: string) => void;
+  onUpdateHolidayRestDays: (
+    holidayId: string,
+    restDaysBefore: number,
+    restDaysAfter: number
+  ) => void;
   onSyncHolidaysNow: () => void;
 }
 
@@ -63,6 +73,7 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
   onActivateAcademicYear,
   onToggleHolidaySync,
   onToggleHolidayItem,
+  onUpdateHolidayRestDays,
   onSyncHolidaysNow,
 }) => {
   const { mode: calendarMode, formatDate } = useCalendar();
@@ -101,11 +112,9 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
 
   const holidayDates = useMemo(
     () =>
-      new Set(
-        holidaySync.holidays
-          .filter((h) => holidaySync.enabled && h.enabled)
-          .map((h) => h.date)
-      ),
+      holidaySync.enabled
+        ? collectUniqueHolidayRestDates(holidaySync.holidays)
+        : new Set<string>(),
     [holidaySync.holidays, holidaySync.enabled]
   );
 
@@ -241,10 +250,13 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
     if (!activeYear) {
       return {
         yearClosed: 0,
+        yearRestDays: 0,
         yearOpen: 0,
         sem1Closed: 0,
+        sem1RestDays: 0,
         sem1Open: 0,
         sem2Closed: 0,
+        sem2RestDays: 0,
         sem2Open: 0,
       };
     }
@@ -257,6 +269,10 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
     let sem1Open = 0;
     let sem2Closed = 0;
     let sem2Open = 0;
+
+    const yearRestDates = new Set<string>();
+    const sem1RestDates = new Set<string>();
+    const sem2RestDates = new Set<string>();
 
     for (const h of sortedHolidays) {
       if (inRange(h.date, activeYear.yearStartDate, activeYear.yearEndDate)) {
@@ -271,9 +287,32 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
         if (isClosed(h.enabled)) sem2Closed += 1;
         else sem2Open += 1;
       }
+      if (isClosed(h.enabled)) {
+        for (const entry of getHolidayRestDates(h)) {
+          if (inRange(entry.date, activeYear.yearStartDate, activeYear.yearEndDate)) {
+            yearRestDates.add(entry.date);
+          }
+          if (inRange(entry.date, activeYear.sem1StartDate, activeYear.sem1EndDate)) {
+            sem1RestDates.add(entry.date);
+          }
+          if (inRange(entry.date, activeYear.sem2StartDate, activeYear.sem2EndDate)) {
+            sem2RestDates.add(entry.date);
+          }
+        }
+      }
     }
 
-    return { yearClosed, yearOpen, sem1Closed, sem1Open, sem2Closed, sem2Open };
+    return {
+      yearClosed,
+      yearRestDays: yearRestDates.size,
+      yearOpen,
+      sem1Closed,
+      sem1RestDays: sem1RestDates.size,
+      sem1Open,
+      sem2Closed,
+      sem2RestDays: sem2RestDates.size,
+      sem2Open,
+    };
   }, [activeYear, sortedHolidays, holidaySync.enabled]);
 
   const filteredHolidays = useMemo(() => {
@@ -341,7 +380,10 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
                   {formatDate(activeYear.yearStartDate)} → {formatDate(activeYear.yearEndDate)} ·
                   Set by {activeYear.createdByName} ·{' '}
                   <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                    {semesterHolidayStats.yearClosed} holiday rest days
+                    {semesterHolidayStats.yearClosed} holiday
+                    {semesterHolidayStats.yearClosed === 1 ? '' : 's'} (
+                    {semesterHolidayStats.yearRestDays} rest{' '}
+                    {semesterHolidayStats.yearRestDays === 1 ? 'day' : 'days'})
                   </span>
                   {semesterHolidayStats.yearOpen > 0 && (
                     <span className="text-amber-700 dark:text-amber-400">
@@ -386,8 +428,10 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
                 {formatDate(activeYear.sem1StartDate)} → {formatDate(activeYear.sem1EndDate)}
               </p>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-[#8FA49C]">
-                {semesterHolidayStats.sem1Closed} rest{' '}
-                {semesterHolidayStats.sem1Closed === 1 ? 'holiday' : 'holidays'}
+                {semesterHolidayStats.sem1Closed}{' '}
+                {semesterHolidayStats.sem1Closed === 1 ? 'holiday' : 'holidays'} ·{' '}
+                {semesterHolidayStats.sem1RestDays} rest{' '}
+                {semesterHolidayStats.sem1RestDays === 1 ? 'day' : 'days'}
                 {semesterHolidayStats.sem1Open > 0
                   ? ` · ${semesterHolidayStats.sem1Open} kept open`
                   : ''}
@@ -413,8 +457,10 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
                 {formatDate(activeYear.sem2StartDate)} → {formatDate(activeYear.sem2EndDate)}
               </p>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-[#8FA49C]">
-                {semesterHolidayStats.sem2Closed} rest{' '}
-                {semesterHolidayStats.sem2Closed === 1 ? 'holiday' : 'holidays'}
+                {semesterHolidayStats.sem2Closed}{' '}
+                {semesterHolidayStats.sem2Closed === 1 ? 'holiday' : 'holidays'} ·{' '}
+                {semesterHolidayStats.sem2RestDays} rest{' '}
+                {semesterHolidayStats.sem2RestDays === 1 ? 'day' : 'days'}
                 {semesterHolidayStats.sem2Open > 0
                   ? ` · ${semesterHolidayStats.sem2Open} kept open`
                   : ''}
@@ -606,6 +652,7 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
               <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 dark:border-[#2B3B36] dark:text-[#8FA49C]">
                 <th className="px-6 py-3">Holiday</th>
                 <th className="px-4 py-3">Date ({calendarMode === 'EC' ? 'E.C.' : 'G.C.'})</th>
+                <th className="px-4 py-3">Rest Days</th>
                 <th className="px-4 py-3">Period</th>
                 <th className="px-4 py-3">Class Status</th>
                 {canManageHolidays && <th className="px-6 py-3 text-right">Director Override</th>}
@@ -615,7 +662,7 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
               {filteredHolidays.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={canManageHolidays ? 5 : 4}
+                    colSpan={canManageHolidays ? 6 : 5}
                     className="px-6 py-10 text-center text-xs text-slate-500 dark:text-[#8FA49C]"
                   >
                     No holidays match this filter.
@@ -624,6 +671,8 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
               ) : (
                 filteredHolidays.map((h) => {
                   const isClosed = holidaySync.enabled && h.enabled;
+                  const span = getHolidayRestDaysSpan(h);
+                  const isThreeDay = span.before === 1 && span.after === 1;
                   const periodLabel = activeYear
                     ? h.date >= activeYear.sem1StartDate && h.date <= activeYear.sem1EndDate
                       ? 'Semester 1'
@@ -648,7 +697,26 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 dark:text-[#B5C6BF]">
-                        {formatDate(h.date)}
+                        <div className="font-medium text-slate-800 dark:text-[#E6ECE9]">
+                          {formatDate(h.date)}
+                        </div>
+                        {span.total > 1 && (
+                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                            {formatDate(span.startDate)} → {formatDate(span.endDate)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {span.total > 1 ? (
+                          <div className="font-medium text-emerald-700 dark:text-emerald-400">
+                            {span.total} days
+                            <span className="block text-[11px] font-normal text-slate-500 dark:text-[#8FA49C]">
+                              1 before · day · 1 after
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-600 dark:text-[#B5C6BF]">1 day</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 dark:text-[#B5C6BF]">
                         {periodLabel}
@@ -670,18 +738,39 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
                       </td>
                       {canManageHolidays && (
                         <td className="px-6 py-3 text-right">
-                          <button
-                            type="button"
-                            disabled={!holidaySync.enabled}
-                            onClick={() => onToggleHolidayItem(h.id)}
-                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-50 ${
-                              h.enabled
-                                ? 'border-amber-200 text-amber-800 hover:bg-amber-50 dark:border-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-950/30'
-                                : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900/50 dark:text-emerald-300 dark:hover:bg-[#23302C]'
-                            }`}
-                          >
-                            {h.enabled ? 'Keep Class Open' : 'Observe Rest Day'}
-                          </button>
+                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={!holidaySync.enabled}
+                              onClick={() =>
+                                onUpdateHolidayRestDays(
+                                  h.id,
+                                  isThreeDay ? 0 : 1,
+                                  isThreeDay ? 0 : 1
+                                )
+                              }
+                              title="Switch between 1 rest day and 3 rest days (1 day before + holiday + 1 day after)"
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-50 ${
+                                isThreeDay
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                  : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]'
+                              }`}
+                            >
+                              {isThreeDay ? '3 Days (±1)' : '1 Day'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!holidaySync.enabled}
+                              onClick={() => onToggleHolidayItem(h.id)}
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-50 ${
+                                h.enabled
+                                  ? 'border-amber-200 text-amber-800 hover:bg-amber-50 dark:border-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-950/30'
+                                  : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900/50 dark:text-emerald-300 dark:hover:bg-[#23302C]'
+                              }`}
+                            >
+                              {h.enabled ? 'Keep Class Open' : 'Observe Rest Day'}
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>

@@ -1,5 +1,10 @@
 import { count, desc, eq, inArray } from 'drizzle-orm';
 import { ETHIOPIAN_HOLIDAYS_2019_EC, SCHOOL_TODAY_ISO } from '../data/ethiopianHolidays.ts';
+import {
+  buildTeacherScope,
+  doesStudentBelongToClass,
+  normalizeSubjectBase,
+} from '../lib/teacherScope.ts';
 import type {
   AcademicYearSchedule,
   ActorRole,
@@ -109,6 +114,8 @@ async function ensureHolidayCalendar(): Promise<void> {
             isLunarEstimated: Boolean(h.isLunarEstimated),
             schoolClosed: h.schoolClosed,
             enabled: h.enabled,
+            restDaysBefore: h.restDaysBefore ?? 0,
+            restDaysAfter: h.restDaysAfter ?? 0,
             description: h.description,
           }))
         )
@@ -209,6 +216,10 @@ export async function loadSchoolSnapshotForActor(actor: UserAccount): Promise<Sc
       email: s.email,
       gradeLevel: s.gradeLevel,
       section: s.section,
+      stream:
+        s.stream === 'Natural Science' || s.stream === 'Social Science'
+          ? s.stream
+          : '',
       guardianName: s.guardianName,
       guardianPhone: s.guardianPhone,
       enrollmentDate: s.enrollmentDate,
@@ -370,6 +381,8 @@ export async function loadSchoolSnapshotForActor(actor: UserAccount): Promise<Sc
         isLunarEstimated: h.isLunarEstimated,
         schoolClosed: h.schoolClosed,
         enabled: h.enabled,
+        restDaysBefore: h.restDaysBefore ?? 0,
+        restDaysAfter: h.restDaysAfter ?? 0,
         description: h.description,
       })),
     };
@@ -383,13 +396,29 @@ export async function loadSchoolSnapshotForActor(actor: UserAccount): Promise<Sc
       );
       const allowedIds = new Set(ownStudent.map((s) => s.id));
       const allowedGrades = new Set(ownStudent.map((s) => s.gradeLevel));
+      const studentClasses = mappedClasses.filter((cls) =>
+        ownStudent.some((stu) => doesStudentBelongToClass(stu, cls))
+      );
+      const studentClassIds = new Set(studentClasses.map((c) => c.id));
+      const studentSchedules = mappedClassSchedules.filter((cs) =>
+        studentClassIds.has(cs.classId)
+      );
+      const studentTeacherIds = new Set(
+        [
+          ...studentClasses.map((c) => c.teacherId),
+          ...studentSchedules.map((cs) => cs.teacherId),
+        ].filter(Boolean)
+      );
+      const studentTeachers = mappedTeachers.filter((t) =>
+        studentTeacherIds.has(t.id)
+      );
       return {
         director: mappedDirector,
         parents: mappedParents.filter((p) => p.studentIds.some((id) => allowedIds.has(id))),
         students: ownStudent,
-        teachers: mappedTeachers,
-        classes: mappedClasses,
-        classSchedules: mappedClassSchedules,
+        teachers: studentTeachers,
+        classes: studentClasses,
+        classSchedules: studentSchedules,
         attendance: mappedAttendance.filter((a) => allowedIds.has(a.studentId)),
         grades: mappedGrades.filter((g) => allowedIds.has(g.studentId)),
         academicYears: mappedAcademicYears,
@@ -434,6 +463,60 @@ export async function loadSchoolSnapshotForActor(actor: UserAccount): Promise<Sc
       };
     }
 
+    if (actor.role === 'teacher') {
+      const scope = buildTeacherScope(
+        actor,
+        mappedTeachers,
+        mappedClasses,
+        mappedClassSchedules,
+        mappedStudents
+      );
+
+      const matchesTeacherSubjectAndStudent = (stuId: string, subject: string) => {
+        const stu = scope.assignedStudents.find((s) => s.id === stuId);
+        if (!stu) return false;
+        const lower = subject.trim().toLowerCase();
+        const base = normalizeSubjectBase(subject);
+        return scope.assignedClasses.some((cls) => {
+          const clsLower = cls.name.trim().toLowerCase();
+          const clsCode = cls.code.trim().toLowerCase();
+          const clsBase = normalizeSubjectBase(cls.name);
+          const subjectMatch =
+            lower === clsLower ||
+            lower === clsCode ||
+            (Boolean(base) && base === clsBase);
+          return subjectMatch && doesStudentBelongToClass(stu, cls);
+        });
+      };
+
+      return {
+        director: mappedDirector,
+        parents: [],
+        students: scope.assignedStudents,
+        teachers: scope.teacherId
+          ? mappedTeachers.filter((t) => t.id === scope.teacherId)
+          : [],
+        classes: scope.assignedClasses,
+        classSchedules: scope.teacherId
+          ? mappedClassSchedules.filter((cs) => cs.teacherId === scope.teacherId)
+          : [],
+        attendance: mappedAttendance.filter(
+          (a) =>
+            scope.assignedStudentIds.has(a.studentId) &&
+            scope.canAccessClass(a.classCode)
+        ),
+        grades: mappedGrades.filter((g) =>
+          matchesTeacherSubjectAndStudent(g.studentId, g.subject)
+        ),
+        academicYears: mappedAcademicYears,
+        feeSchedules: [],
+        fees: [],
+        events: [],
+        announcements: mappedAnnouncements,
+        holidaySync: fullHolidaySync,
+      };
+    }
+
     return {
       director: mappedDirector,
       parents: mappedParents,
@@ -444,7 +527,7 @@ export async function loadSchoolSnapshotForActor(actor: UserAccount): Promise<Sc
       attendance: mappedAttendance,
       grades: mappedGrades,
       academicYears: mappedAcademicYears,
-      feeSchedules: actor.role === 'teacher' ? [] : mappedFeeSchedules,
+      feeSchedules: mappedFeeSchedules,
       fees: mappedFees,
       events: [],
       announcements: mappedAnnouncements,

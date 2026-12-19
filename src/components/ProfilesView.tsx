@@ -128,7 +128,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           name: s.fullName,
           roleLabel: 'Student',
           code: s.studentCode,
-          subtitle: `${s.gradeLevel} · Section ${s.section}`,
+          subtitle: `${s.gradeLevel} · Section ${s.section}${s.stream ? ` · ${s.stream}` : ''}`,
           email: s.email,
           phone: s.guardianPhone,
           office: `GPA ${s.gpa.toFixed(2)} · Attendance ${s.attendanceRate.toFixed(1)}%`,

@@ -336,3 +336,137 @@ export function getClassStreamLabel(
         : 'Common (All Streams)',
   };
 }
+
+export function normalizeDepartment(raw: string): string {
+  const cleaned = raw.trim();
+  const lower = cleaned.toLowerCase();
+  if (!lower) return '';
+  if (lower.includes('math')) return 'Mathematics';
+  if (
+    lower.includes('english') ||
+    lower.includes('language') ||
+    lower.includes('amharic') ||
+    lower.includes('oromo')
+  ) {
+    return 'English & Languages';
+  }
+  if (
+    lower.includes('natural science') ||
+    lower.includes('physics') ||
+    lower.includes('chemistry') ||
+    lower.includes('biology') ||
+    lower === 'science' ||
+    lower === 'sciences'
+  ) {
+    return 'Natural Sciences';
+  }
+  if (
+    lower.includes('social science') ||
+    lower.includes('social studies') ||
+    lower.includes('geography') ||
+    lower.includes('history') ||
+    lower.includes('economics')
+  ) {
+    return 'Social Sciences';
+  }
+  if (
+    lower.includes('information tech') ||
+    lower.includes('computing') ||
+    lower.includes('computer') ||
+    /\bict\b/.test(lower) ||
+    /\bit\b/.test(lower)
+  ) {
+    return 'Information Technology (IT)';
+  }
+  if (lower.includes('civic') || lower.includes('citizenship')) {
+    return 'Citizenship / Civics';
+  }
+  if (lower.includes('agri')) {
+    return 'Agriculture';
+  }
+  if (
+    lower.includes('physical edu') ||
+    lower.includes('sport') ||
+    /\bhpe\b/.test(lower) ||
+    /\bpe\b/.test(lower)
+  ) {
+    return 'Physical Education';
+  }
+  return cleaned;
+}
+
+export function getDepartmentForSubject(code: string, name: string): string | null {
+  const matched = matchCurriculumSubject(code, name);
+  return matched ? matched.department : null;
+}
+
+export function isTeacherEligibleForSubject(
+  teacherDepartment: string,
+  classCode: string,
+  className: string
+): boolean {
+  const targetDept = getDepartmentForSubject(classCode, className);
+  if (!targetDept) return true;
+  const teacherDept = normalizeDepartment(teacherDepartment);
+  if (!teacherDept) return false;
+  return teacherDept === targetDept;
+}
+
+export interface TeacherAssignmentValidationResult {
+  ok: boolean;
+  requiredDepartment: string | null;
+  reason?: string;
+}
+
+export function validateTeacherAssignmentForClass(
+  teacher: { id: string; fullName: string; department: string },
+  targetClass: { code: string; name: string },
+  existingClasses: ReadonlyArray<{
+    id: string;
+    code: string;
+    name: string;
+    teacherId: string;
+  }>,
+  excludeClassId?: string
+): TeacherAssignmentValidationResult {
+  const targetDept = getDepartmentForSubject(targetClass.code, targetClass.name);
+  const teacherDept = normalizeDepartment(teacher.department);
+  const targetLabel = targetClass.name.trim() || targetClass.code.trim() || 'this subject';
+
+  if (targetDept) {
+    if (!teacherDept) {
+      return {
+        ok: false,
+        requiredDepartment: targetDept,
+        reason: `${teacher.fullName} does not have a department set. Set their department to ${targetDept} before assigning them to ${targetLabel}.`,
+      };
+    }
+    if (teacherDept !== targetDept) {
+      return {
+        ok: false,
+        requiredDepartment: targetDept,
+        reason: `${teacher.fullName} belongs to the ${teacherDept} department and cannot be assigned to ${targetLabel} (${targetDept}). Assign only ${targetDept} teachers to this subject.`,
+      };
+    }
+  }
+
+  if (targetDept) {
+    for (const cls of existingClasses) {
+      if (cls.id === excludeClassId || cls.teacherId !== teacher.id) continue;
+      const existingDept = getDepartmentForSubject(cls.code, cls.name);
+      if (existingDept && existingDept !== targetDept) {
+        return {
+          ok: false,
+          requiredDepartment: targetDept,
+          reason: `${teacher.fullName} is already assigned to ${cls.name} (${existingDept}) and cannot also be assigned to ${targetLabel} (${targetDept}). A teacher can handle multiple subjects only within the same department.`,
+        };
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    requiredDepartment: targetDept ?? (teacherDept || null),
+  };
+}
+

@@ -1,13 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   Clock,
   Lock,
   Plus,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
+import {
+  getDepartmentForSubject,
+  validateTeacherAssignmentForClass,
+} from '../data/ethiopianCurriculum';
 import type {
   AcademicYearSchedule,
+  ActorRole,
   ClassScheduleSlot,
   ScheduleDay,
   SchoolClass,
@@ -56,6 +63,8 @@ interface WeeklyScheduleViewProps {
   teachers: Teacher[];
   classSchedules: ClassScheduleSlot[];
   academicYears: AcademicYearSchedule[];
+  userRole?: ActorRole;
+  studentClassLabel?: string;
   canManageWeeklySchedule: boolean;
   onSaveSlot: (
     payload: {
@@ -70,6 +79,16 @@ interface WeeklyScheduleViewProps {
     editingId?: string | null
   ) => Promise<boolean>;
   onDeleteSlot: (id: string) => Promise<boolean>;
+  onAutoAssign?: (options: {
+    periodsPerClass: number;
+    onlyUnscheduled: boolean;
+    autoAssignTeachers: boolean;
+  }) => Promise<{
+    createdCount: number;
+    updatedTeachersCount: number;
+    scheduledClassesCount: number;
+    skippedClasses: Array<{ code: string; name: string; reason: string }>;
+  } | null>;
 }
 
 const DEFAULT_SLOT_FORM = {
@@ -87,16 +106,34 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
   teachers,
   classSchedules,
   academicYears,
+  userRole,
+  studentClassLabel,
   canManageWeeklySchedule,
   onSaveSlot,
   onDeleteSlot,
+  onAutoAssign,
 }) => {
+  const isStudentView = userRole === 'student';
+  const isTeacherView = userRole === 'teacher';
   const [teacherFilter, setTeacherFilter] = useState('All');
   const [classFilter, setClassFilter] = useState('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState(DEFAULT_SLOT_FORM);
+  const [autoModalOpen, setAutoModalOpen] = useState(false);
+  const [autoSubmitting, setAutoSubmitting] = useState(false);
+  const [autoOptions, setAutoOptions] = useState({
+    periodsPerClass: 2,
+    onlyUnscheduled: true,
+    autoAssignTeachers: true,
+  });
+  const [autoSummary, setAutoSummary] = useState<{
+    createdCount: number;
+    updatedTeachersCount: number;
+    scheduledClassesCount: number;
+    skippedClasses: Array<{ code: string; name: string; reason: string }>;
+  } | null>(null);
 
   const activeYear = useMemo(
     () => academicYears.find((ay) => ay.isActive) ?? academicYears[0] ?? null,
@@ -130,6 +167,41 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
     }
     return map;
   }, [filteredSlots]);
+
+  const selectedModalClass = form.classId ? classMap.get(form.classId) : undefined;
+  const modalRequiredDepartment = useMemo(
+    () =>
+      selectedModalClass
+        ? getDepartmentForSubject(selectedModalClass.code, selectedModalClass.name)
+        : null,
+    [selectedModalClass]
+  );
+
+  const modalEligibleTeachers = useMemo(() => {
+    if (!selectedModalClass) return teachers;
+    return teachers.filter(
+      (t) =>
+        validateTeacherAssignmentForClass(
+          t,
+          { code: selectedModalClass.code, name: selectedModalClass.name },
+          classes,
+          selectedModalClass.id
+        ).ok
+    );
+  }, [teachers, selectedModalClass, classes]);
+
+  const subjectMismatchMessage = useMemo(() => {
+    if (!modalOpen || !selectedModalClass || !form.teacherId) return '';
+    const chosenTeacher = teacherMap.get(form.teacherId);
+    if (!chosenTeacher) return '';
+    const check = validateTeacherAssignmentForClass(
+      chosenTeacher,
+      { code: selectedModalClass.code, name: selectedModalClass.name },
+      classes,
+      selectedModalClass.id
+    );
+    return check.ok ? '' : check.reason ?? 'Teacher department does not match this subject.';
+  }, [modalOpen, selectedModalClass, form.teacherId, teacherMap, classes]);
 
   const conflictMessage = useMemo(() => {
     if (!modalOpen || !form.classId) return '';
@@ -167,14 +239,30 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
     const periodMeta =
       PERIOD_DEFAULTS.find((p) => p.period === (opts?.periodNumber ?? 1)) ??
       PERIOD_DEFAULTS[0];
-    const fallbackTeacherId =
-      chosenClass?.teacherId ||
-      (teacherFilter !== 'All' ? teacherFilter : teachers[0]?.id ?? '');
+    const eligibleForChosen = chosenClass
+      ? teachers.filter(
+          (t) =>
+            validateTeacherAssignmentForClass(
+              t,
+              { code: chosenClass.code, name: chosenClass.name },
+              classes,
+              chosenClass.id
+            ).ok
+        )
+      : teachers;
+    const preferredTeacherId =
+      chosenClass?.teacherId &&
+      eligibleForChosen.some((t) => t.id === chosenClass.teacherId)
+        ? chosenClass.teacherId
+        : teacherFilter !== 'All' &&
+          eligibleForChosen.some((t) => t.id === teacherFilter)
+        ? teacherFilter
+        : eligibleForChosen[0]?.id ?? '';
 
     setEditingId(null);
     setForm({
       classId: chosenClass?.id ?? '',
-      teacherId: fallbackTeacherId,
+      teacherId: preferredTeacherId,
       dayOfWeek: opts?.dayOfWeek ?? 'Monday',
       periodNumber: periodMeta.period,
       startTime: periodMeta.startTime,
@@ -200,12 +288,31 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
 
   const handleClassChange = (classId: string) => {
     const cls = classMap.get(classId);
-    setForm((prev) => ({
-      ...prev,
-      classId,
-      teacherId: cls?.teacherId || prev.teacherId,
-      room: cls?.room || prev.room,
-    }));
+    const eligibleForCls = cls
+      ? teachers.filter(
+          (t) =>
+            validateTeacherAssignmentForClass(
+              t,
+              { code: cls.code, name: cls.name },
+              classes,
+              cls.id
+            ).ok
+        )
+      : teachers;
+    setForm((prev) => {
+      const nextTeacherId =
+        cls?.teacherId && eligibleForCls.some((t) => t.id === cls.teacherId)
+          ? cls.teacherId
+          : eligibleForCls.some((t) => t.id === prev.teacherId)
+          ? prev.teacherId
+          : eligibleForCls[0]?.id ?? '';
+      return {
+        ...prev,
+        classId,
+        teacherId: nextTeacherId,
+        room: cls?.room || prev.room,
+      };
+    });
   };
 
   const handlePeriodChange = (periodNumber: number) => {
@@ -220,7 +327,7 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.classId || !form.teacherId || conflictMessage) return;
+    if (!form.classId || !form.teacherId || conflictMessage || subjectMismatchMessage) return;
     if (!form.startTime || !form.endTime || form.endTime <= form.startTime) return;
     setSubmitting(true);
     const ok = await onSaveSlot(
@@ -254,29 +361,48 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-[#E6ECE9]">
-            Weekly Class Schedule
+            {isStudentView || isTeacherView ? 'My Weekly Schedule' : 'Weekly Class Schedule'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-[#8FA49C]">
             {activeYear ? `${activeYear.academicYear} · ` : ''}
+            {isStudentView && studentClassLabel ? `${studentClassLabel} · ` : ''}
             {classSchedules.length} scheduled{' '}
-            {classSchedules.length === 1 ? 'period' : 'periods'} across {teachers.length}{' '}
-            {teachers.length === 1 ? 'teacher' : 'teachers'} ·{' '}
-            {canManageWeeklySchedule
-              ? 'Manage class days and period times for every teacher.'
-              : 'Read-only timetable — created and managed exclusively by the Registrar.'}
+            {classSchedules.length === 1 ? 'period' : 'periods'}
+            {isStudentView
+              ? ' for your class · Read-only timetable managed by the Registrar.'
+              : isTeacherView
+              ? ' assigned to you · Read-only timetable managed by the Registrar.'
+              : ` across ${teachers.length} ${teachers.length === 1 ? 'teacher' : 'teachers'} · ${
+                  canManageWeeklySchedule
+                    ? 'Manage class days and period times for every teacher.'
+                    : 'Read-only timetable — created and managed exclusively by the Registrar.'
+                }`}
           </p>
         </div>
 
         {canManageWeeklySchedule ? (
-          <button
-            type="button"
-            disabled={classes.length === 0 || teachers.length === 0}
-            onClick={() => openCreateModal()}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            Assign Day &amp; Time
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onAutoAssign && (
+              <button
+                type="button"
+                disabled={classes.length === 0 || teachers.length === 0}
+                onClick={() => setAutoModalOpen(true)}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-medium text-emerald-800 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-900/60 dark:bg-[#1B2623] dark:text-emerald-300 dark:hover:bg-[#23302C] whitespace-nowrap shrink-0"
+              >
+                <Wand2 className="h-4 w-4" />
+                Auto-Assign Schedule
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={classes.length === 0 || teachers.length === 0}
+              onClick={() => openCreateModal()}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              Assign Day &amp; Time
+            </button>
+          </div>
         ) : (
           <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#B5C6BF] whitespace-nowrap shrink-0">
             <Lock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
@@ -284,6 +410,49 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Auto-Assign Result Summary */}
+      {autoSummary && (
+        <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-[#172621]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              <div className="text-xs text-emerald-950 dark:text-[#D5E0DC]">
+                <p className="font-semibold">
+                  Scheduled {autoSummary.createdCount}{' '}
+                  {autoSummary.createdCount === 1 ? 'period' : 'periods'} across{' '}
+                  {autoSummary.scheduledClassesCount}{' '}
+                  {autoSummary.scheduledClassesCount === 1 ? 'class' : 'classes'}
+                  {autoSummary.updatedTeachersCount > 0
+                    ? ` and assigned ${autoSummary.updatedTeachersCount} matching ${
+                        autoSummary.updatedTeachersCount === 1 ? 'teacher' : 'teachers'
+                      }`
+                    : ''}
+                  .
+                </p>
+                {autoSummary.skippedClasses.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-[11px] text-amber-900 dark:text-amber-300">
+                    {autoSummary.skippedClasses.map((item) => (
+                      <li key={item.code}>
+                        <span className="font-mono font-semibold">{item.code}</span> ·{' '}
+                        {item.name}: {item.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAutoSummary(null)}
+              aria-label="Dismiss auto-assign summary"
+              className="rounded-lg p-1 text-emerald-700/70 hover:bg-emerald-100 dark:text-emerald-300/70 dark:hover:bg-[#23302C]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Pending / Unscheduled Classes */}
       {unscheduledClasses.length > 0 && (
@@ -388,11 +557,14 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
         <div className="rounded-2xl border border-emerald-100 bg-white px-6 py-12 text-center dark:border-[#2B3B36] dark:bg-[#1B2623]">
           <Clock className="mx-auto h-8 w-8 text-slate-300 dark:text-[#3A5049]" />
           <p className="mt-3 text-sm font-medium text-slate-900 dark:text-[#E6ECE9]">
-            No subjects/classes created yet
+            {isStudentView
+              ? 'No weekly classes are scheduled for your grade and section yet'
+              : 'No subjects/classes created yet'}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-[#8FA49C]">
-            Once Super Admin or Director adds subjects &amp; classes, the Registrar can assign
-            every teacher&apos;s weekly class days and times here.
+            {isStudentView
+              ? 'Once the Registrar publishes periods for your class, they will appear here automatically.'
+              : 'Once Super Admin or Director adds subjects & classes, the Registrar can assign every teacher\'s weekly class days and times here.'}
           </p>
         </div>
       ) : (
@@ -589,15 +761,34 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
                   required
                   value={form.teacherId}
                   onChange={(e) => setForm({ ...form, teacherId: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none dark:bg-[#131B19] dark:text-[#E6ECE9] ${
+                    subjectMismatchMessage
+                      ? 'border-rose-400 bg-rose-50 text-rose-900 dark:border-rose-700 dark:text-rose-200'
+                      : 'border-slate-200 bg-white text-slate-900 dark:border-[#344640]'
+                  }`}
                 >
                   <option value="">Select teacher...</option>
-                  {teachers.map((t) => (
+                  {form.teacherId &&
+                    !modalEligibleTeachers.some((t) => t.id === form.teacherId) &&
+                    teacherMap.get(form.teacherId) && (
+                      <option value={form.teacherId}>
+                        {teacherMap.get(form.teacherId)!.fullName} (Mismatch:{' '}
+                        {teacherMap.get(form.teacherId)!.department})
+                      </option>
+                    )}
+                  {modalEligibleTeachers.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.fullName} ({t.department})
                     </option>
                   ))}
                 </select>
+                {modalRequiredDepartment && !subjectMismatchMessage && (
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                    {modalEligibleTeachers.length > 0
+                      ? `Showing ${modalRequiredDepartment} teachers only — teachers can handle multiple subjects within this department.`
+                      : `No ${modalRequiredDepartment} teacher available for this class yet.`}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -677,9 +868,9 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
                 </div>
               </div>
 
-              {conflictMessage && (
+              {(subjectMismatchMessage || conflictMessage) && (
                 <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
-                  {conflictMessage}
+                  {subjectMismatchMessage || conflictMessage}
                 </p>
               )}
 
@@ -711,12 +902,154 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting || Boolean(conflictMessage) || !form.classId || !form.teacherId}
+                    disabled={
+                      submitting ||
+                      Boolean(conflictMessage) ||
+                      Boolean(subjectMismatchMessage) ||
+                      !form.classId ||
+                      !form.teacherId
+                    }
                     className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
                   >
                     {submitting ? 'Saving...' : editingId ? 'Save Changes' : 'Assign Period'}
                   </button>
                 </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Registrar Modal: Auto-Assign Weekly Schedule */}
+      {canManageWeeklySchedule && onAutoAssign && autoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md rounded-2xl border border-emerald-100 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-[#E6ECE9]">
+                  Auto-Assign Weekly Schedule
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-[#8FA49C]">
+                  Automatically builds conflict-free teacher and room periods
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAutoModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-[#23302C]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setAutoSubmitting(true);
+                const result = await onAutoAssign(autoOptions);
+                setAutoSubmitting(false);
+                if (result) {
+                  setAutoSummary(result);
+                  setAutoModalOpen(false);
+                }
+              }}
+              className="mt-5 space-y-4"
+            >
+              <div className="rounded-xl bg-[#F6FAF8] p-3 text-xs text-slate-600 dark:bg-[#131B19] dark:text-[#B5C6BF]">
+                Currently{' '}
+                <strong className="font-semibold text-slate-900 dark:text-[#E6ECE9]">
+                  {unscheduledClasses.length}
+                </strong>{' '}
+                of {classes.length} classes have no periods scheduled yet, and{' '}
+                <strong className="font-semibold text-slate-900 dark:text-[#E6ECE9]">
+                  {classes.filter((c) => !c.teacherId).length}
+                </strong>{' '}
+                have no teacher assigned.
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                  Periods per Subject (per week)
+                </label>
+                <select
+                  value={autoOptions.periodsPerClass}
+                  onChange={(e) =>
+                    setAutoOptions({
+                      ...autoOptions,
+                      periodsPerClass: Number(e.target.value),
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-[#344640] dark:bg-[#131B19] dark:text-[#E6ECE9]"
+                >
+                  <option value={1}>1 period / week</option>
+                  <option value={2}>2 periods / week (Recommended)</option>
+                  <option value={3}>3 periods / week</option>
+                  <option value={4}>4 periods / week</option>
+                  <option value={5}>5 periods / week (Daily)</option>
+                </select>
+              </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-[#D5E0DC]">
+                <input
+                  type="checkbox"
+                  checked={autoOptions.onlyUnscheduled}
+                  onChange={(e) =>
+                    setAutoOptions({ ...autoOptions, onlyUnscheduled: e.target.checked })
+                  }
+                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>
+                  <strong className="font-semibold">Only schedule unscheduled classes</strong>
+                  <br />
+                  <span className="text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                    Leaves classes you already scheduled untouched. Uncheck to top up any class
+                    below the weekly target.
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-[#D5E0DC]">
+                <input
+                  type="checkbox"
+                  checked={autoOptions.autoAssignTeachers}
+                  onChange={(e) =>
+                    setAutoOptions({ ...autoOptions, autoAssignTeachers: e.target.checked })
+                  }
+                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>
+                  <strong className="font-semibold">
+                    Auto-assign matching teachers for unassigned classes
+                  </strong>
+                  <br />
+                  <span className="text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                    Selects the lightest-loaded teacher in the exact same subject department.
+                  </span>
+                </span>
+              </label>
+
+              <p className="text-[11px] text-slate-500 dark:text-[#8FA49C]">
+                Places subjects in random, non-sequential periods spread across different days
+                while avoiding teacher, room, and grade-section conflicts.
+              </p>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4 dark:border-[#2B3B36]">
+                <button
+                  type="button"
+                  disabled={autoSubmitting}
+                  onClick={() => setAutoModalOpen(false)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={autoSubmitting}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  <Wand2 className="h-4 w-4" />
+                  {autoSubmitting ? 'Assigning...' : 'Run Auto-Assign'}
+                </button>
               </div>
             </form>
           </div>

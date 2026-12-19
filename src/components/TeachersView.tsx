@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Plus, Search, X } from 'lucide-react';
 import { TEACHER_DEPARTMENTS } from '../data/ethiopianCurriculum';
 import { ActorRole, SchoolClass, Teacher } from '../types/school';
 import { Avatar } from './Avatar';
@@ -7,28 +7,50 @@ import { Avatar } from './Avatar';
 interface TeachersViewProps {
   teachers: Teacher[];
   classes: SchoolClass[];
+  userRole?: ActorRole;
   canManageTeachers: boolean;
-  onAddTeacher: (teacher: Omit<Teacher, 'id'>) => void;
+  onAddTeacher: (
+    teacher: Omit<Teacher, 'id'> & { password?: string }
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
   onOpenProfile?: (role: ActorRole, id: string) => void;
 }
 
 export const TeachersView: React.FC<TeachersViewProps> = ({
   teachers,
   classes,
+  userRole,
   canManageTeachers,
   onAddTeacher,
   onOpenProfile,
 }) => {
+  const canCreateTeacherAccount = userRole === 'super_admin';
   const [departmentFilter, setDepartmentFilter] = useState('All');
   const [query, setQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [formState, setFormState] = useState({
     fullName: '',
     email: '',
+    password: '',
     department: 'Mathematics',
     phone: '',
     assignedClass: '',
   });
+
+  const resetForm = () => {
+    setFormState({
+      fullName: '',
+      email: '',
+      password: '',
+      department: 'Mathematics',
+      phone: '',
+      assignedClass: '',
+    });
+    setShowPassword(false);
+    setFormError(null);
+  };
 
   const departments = useMemo(() => {
     const set = new Set(teachers.map((t) => t.department));
@@ -48,13 +70,22 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     });
   }, [teachers, departmentFilter, query]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formState.fullName.trim() || !formState.email.trim()) return;
-    onAddTeacher({
+
+    if (canCreateTeacherAccount && formState.password.length < 8) {
+      setFormError('Temporary login password must be at least 8 characters.');
+      return;
+    }
+
+    setFormError(null);
+    setSubmitting(true);
+    const result = await onAddTeacher({
       facultyCode: `DB-T${101 + teachers.length}`,
       fullName: formState.fullName.trim(),
       email: formState.email.trim(),
+      password: canCreateTeacherAccount ? formState.password : undefined,
       department: formState.department,
       assignedClasses: formState.assignedClass.trim()
         ? [formState.assignedClass.trim().toUpperCase()]
@@ -63,13 +94,14 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       hireDate: new Date().toISOString().slice(0, 10),
       status: 'Active',
     });
-    setFormState({
-      fullName: '',
-      email: '',
-      department: 'Mathematics',
-      phone: '',
-      assignedClass: '',
-    });
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setFormError(result.error);
+      return;
+    }
+
+    resetForm();
     setIsModalOpen(false);
   };
 
@@ -87,7 +119,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         {canManageTeachers && (
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => {
+              resetForm();
+              setIsModalOpen(true);
+            }}
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" />
@@ -215,14 +250,17 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
 
       {canManageTeachers && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-[#2B3B36] dark:bg-[#1B2623]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-[#2B3B36]">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-[#E6ECE9]">
                 Add New Teacher
               </h2>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
+                onClick={() => {
+                  resetForm();
+                  setIsModalOpen(false);
+                }}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-[#23302C]"
               >
                 <X className="h-4 w-4" />
@@ -299,19 +337,84 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   />
                 </div>
               </div>
+              {canCreateTeacherAccount ? (
+                <div className="space-y-2 rounded-lg border border-emerald-100 bg-[#F6FAF8] p-3.5 dark:border-[#2B3B36] dark:bg-[#131B19]">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-400">
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Teacher Sign-In Account
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-[#8FA49C]">
+                    Adding this teacher automatically creates their login account using the School
+                    Email above and adds them to User Accounts.
+                  </p>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-[#B5C6BF]">
+                      Temporary Login Password (min 8 characters)
+                    </label>
+                    <div className="relative mt-1">
+                      <input
+                        required
+                        minLength={8}
+                        type={showPassword ? 'text' : 'password'}
+                        value={formState.password}
+                        onChange={(e) => {
+                          setFormState({ ...formState, password: e.target.value });
+                          if (formError) setFormError(null);
+                        }}
+                        placeholder="Enter initial teacher password"
+                        autoComplete="new-password"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 pr-10 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-[#344640] dark:bg-[#1B2623] dark:text-[#E6ECE9]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600 dark:hover:text-[#D5E0DC]"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-[11px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
+                  After saving, this teacher will appear under <strong>User Accounts</strong> so the
+                  Super Admin can issue their sign-in password.
+                </div>
+              )}
+
+              {formError && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
+                  {formError}
+                </p>
+              )}
+
               <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 dark:border-[#2B3B36]">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
+                  disabled={submitting}
+                  onClick={() => {
+                    resetForm();
+                    setIsModalOpen(false);
+                  }}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-[#344640] dark:text-[#B5C6BF] dark:hover:bg-[#23302C]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                  disabled={submitting}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
                 >
-                  Save Teacher
+                  {submitting
+                    ? 'Saving...'
+                    : canCreateTeacherAccount
+                    ? 'Save Teacher & Account'
+                    : 'Save Teacher'}
                 </button>
               </div>
             </form>

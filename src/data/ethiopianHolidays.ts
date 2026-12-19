@@ -54,7 +54,9 @@ export const ETHIOPIAN_HOLIDAYS_2019_EC: EthiopianHoliday[] = [
     tradition: 'National',
     schoolClosed: true,
     enabled: true,
-    description: 'First day of the Ethiopian year 2019 E.C. Classes closed nationwide.',
+    restDaysBefore: 1,
+    restDaysAfter: 1,
+    description: 'First day of the Ethiopian year 2019 E.C. Includes 1 rest day before and 1 day after.',
   },
   {
     id: 'hol-meskel-2019',
@@ -66,7 +68,9 @@ export const ETHIOPIAN_HOLIDAYS_2019_EC: EthiopianHoliday[] = [
     tradition: 'Orthodox Christian',
     schoolClosed: true,
     enabled: true,
-    description: 'Annual celebration with Demera bonfires across Addis Ababa and Ethiopia.',
+    restDaysBefore: 1,
+    restDaysAfter: 1,
+    description: 'Annual celebration with Demera bonfires across Addis Ababa. Includes 1 rest day before and 1 day after.',
   },
   {
     id: 'hol-genna-2019',
@@ -78,7 +82,9 @@ export const ETHIOPIAN_HOLIDAYS_2019_EC: EthiopianHoliday[] = [
     tradition: 'Orthodox Christian',
     schoolClosed: true,
     enabled: true,
-    description: 'Ethiopian Christmas observance. Don Bosco campus closed for all grades.',
+    restDaysBefore: 1,
+    restDaysAfter: 1,
+    description: 'Ethiopian Christmas observance. Don Bosco campus closed 3 days (1 day before, holiday, 1 day after).',
   },
   {
     id: 'hol-timket-2019',
@@ -90,7 +96,9 @@ export const ETHIOPIAN_HOLIDAYS_2019_EC: EthiopianHoliday[] = [
     tradition: 'Orthodox Christian',
     schoolClosed: true,
     enabled: true,
-    description: 'Epiphany celebration across Ethiopia. No High School or Preparatory classes.',
+    restDaysBefore: 1,
+    restDaysAfter: 1,
+    description: 'Epiphany celebration across Ethiopia. Includes Ketera eve (1 day before) and 1 day after.',
   },
   {
     id: 'hol-adwa-2019',
@@ -151,7 +159,9 @@ export const ETHIOPIAN_HOLIDAYS_2019_EC: EthiopianHoliday[] = [
     tradition: 'Orthodox Christian',
     schoolClosed: true,
     enabled: true,
-    description: 'Ethiopian Easter Sunday celebration following the Great Lent fast.',
+    restDaysBefore: 1,
+    restDaysAfter: 1,
+    description: 'Ethiopian Easter Sunday celebration following the Great Lent fast. Includes 1 rest day before and 1 day after.',
   },
   {
     id: 'hol-patriots-2019',
@@ -213,13 +223,126 @@ function escapeIcsText(value: string): string {
     .replace(/\r?\n/g, '\\n');
 }
 
-function addOneDayIso(isoDate: string): string {
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
   if (!match) return isoDate;
-  const next = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1)
+  const shifted = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + deltaDays)
   );
-  return next.toISOString().slice(0, 10);
+  return shifted.toISOString().slice(0, 10);
+}
+
+export interface HolidayRestDateEntry {
+  date: string;
+  offset: -1 | 0 | 1;
+  label: string;
+}
+
+export interface HolidayMatchResult {
+  holiday: EthiopianHoliday;
+  offset: -1 | 0 | 1;
+  label: string;
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+  restDates: string[];
+}
+
+export function getHolidayRestDaysSpan(holiday: EthiopianHoliday): {
+  before: number;
+  after: number;
+  total: number;
+  startDate: string;
+  endDate: string;
+} {
+  const before = Math.max(0, Math.min(1, Number(holiday.restDaysBefore ?? 0) || 0));
+  const after = Math.max(0, Math.min(1, Number(holiday.restDaysAfter ?? 0) || 0));
+  const startDate = shiftIsoDate(holiday.date, -before);
+  const endDate = shiftIsoDate(holiday.date, after);
+  return {
+    before,
+    after,
+    total: 1 + before + after,
+    startDate,
+    endDate,
+  };
+}
+
+export function getHolidayRestDates(holiday: EthiopianHoliday): HolidayRestDateEntry[] {
+  const { before, after } = getHolidayRestDaysSpan(holiday);
+  const entries: HolidayRestDateEntry[] = [];
+  if (before === 1) {
+    entries.push({
+      date: shiftIsoDate(holiday.date, -1),
+      offset: -1,
+      label: 'Day Before (Holiday Eve)',
+    });
+  }
+  entries.push({
+    date: holiday.date,
+    offset: 0,
+    label: 'Holiday Day',
+  });
+  if (after === 1) {
+    entries.push({
+      date: shiftIsoDate(holiday.date, 1),
+      offset: 1,
+      label: 'Day After Holiday',
+    });
+  }
+  return entries;
+}
+
+export function collectUniqueHolidayRestDates(holidays: EthiopianHoliday[]): Set<string> {
+  const dates = new Set<string>();
+  for (const h of holidays) {
+    if (!h.enabled) continue;
+    for (const entry of getHolidayRestDates(h)) {
+      dates.add(entry.date);
+    }
+  }
+  return dates;
+}
+
+/**
+ * Matches an ISO date against holidays and their optional ±1 rest days.
+ * Exact holiday dates (offset 0) always take priority over eve (-1) or day-after (+1)
+ * when holidays sit on adjacent days (e.g., Siklet / Labour Day / Fasika).
+ */
+export function findHolidayForDate(
+  holidays: EthiopianHoliday[],
+  isoDate: string,
+  options?: { requireEnabled?: boolean }
+): HolidayMatchResult | null {
+  const candidates = options?.requireEnabled
+    ? holidays.filter((h) => h.enabled)
+    : holidays;
+
+  let best: HolidayMatchResult | null = null;
+  for (const holiday of candidates) {
+    const entries = getHolidayRestDates(holiday);
+    const hit = entries.find((e) => e.date === isoDate);
+    if (!hit) continue;
+
+    const span = getHolidayRestDaysSpan(holiday);
+    const candidate: HolidayMatchResult = {
+      holiday,
+      offset: hit.offset,
+      label: hit.label,
+      startDate: span.startDate,
+      endDate: span.endDate,
+      totalDays: span.total,
+      restDates: entries.map((e) => e.date),
+    };
+
+    if (hit.offset === 0) {
+      return candidate;
+    }
+    if (!best) {
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 export function generateHolidaysIcs(holidays: EthiopianHoliday[]): string {
@@ -236,10 +359,15 @@ export function generateHolidaysIcs(holidays: EthiopianHoliday[]): string {
   ];
 
   for (const h of active) {
-    const dtStart = h.date.replace(/-/g, '');
-    const dtEnd = addOneDayIso(h.date).replace(/-/g, '');
+    const span = getHolidayRestDaysSpan(h);
+    const dtStart = span.startDate.replace(/-/g, '');
+    const dtEnd = shiftIsoDate(span.endDate, 1).replace(/-/g, '');
     const summary = `${h.name} (${h.ethiopianDate})`;
-    const description = `${h.category} Holiday (${h.tradition}) — ${h.description}`;
+    const spanNote =
+      span.total > 1
+        ? ` [${span.total} rest days: ${span.startDate} to ${span.endDate}]`
+        : '';
+    const description = `${h.category} Holiday (${h.tradition})${spanNote} — ${h.description}`;
 
     lines.push(
       'BEGIN:VEVENT',

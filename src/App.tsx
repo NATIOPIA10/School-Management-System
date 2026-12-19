@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { AcademicCalendarView } from './components/AcademicCalendarView';
-import { AccountsView } from './components/AccountsView';
+import { AccountsView, type UpdateAccountPayload } from './components/AccountsView';
 import { AnnouncementsView } from './components/AnnouncementsView';
 import { AttendanceView } from './components/AttendanceView';
 import { Avatar } from './components/Avatar';
@@ -196,11 +196,24 @@ export default function App() {
   const perms = ROLE_PERMISSIONS[currentUser.role];
   const visibleNavItems = NAV_ITEMS.filter((item) =>
     perms.navSections.includes(item.id)
-  ).map((item) =>
-    item.id === 'accounts' && currentUser.role === 'secretary'
-      ? { ...item, label: 'Student & Parent Accounts' }
-      : item
-  );
+  ).map((item) => {
+    if (item.id === 'accounts' && currentUser.role === 'secretary') {
+      return { ...item, label: 'Student & Parent Accounts' };
+    }
+    if (
+      item.id === 'courses' &&
+      (currentUser.role === 'teacher' || currentUser.role === 'student')
+    ) {
+      return { ...item, label: 'My Subjects & Classes' };
+    }
+    if (
+      item.id === 'schedule' &&
+      (currentUser.role === 'student' || currentUser.role === 'teacher')
+    ) {
+      return { ...item, label: 'My Weekly Schedule' };
+    }
+    return item;
+  });
 
   const activeNavItem =
     visibleNavItems.find((n) => n.id === activeSection) ?? visibleNavItems[0];
@@ -229,9 +242,11 @@ export default function App() {
     phone: string;
     title?: string;
     office?: string;
+    linkedEntityId?: string;
     createRecord?: boolean;
     gradeLevel?: string;
     section?: string;
+    stream?: '' | 'Natural Science' | 'Social Science';
     department?: string;
     relationship?: string;
     childStudentId?: string;
@@ -243,19 +258,16 @@ export default function App() {
     await refreshSchoolData(currentUser);
   };
 
-  const handleUpdateAccount = async (
-    id: string,
-    payload: {
-      fullName?: string;
-      role?: ActorRole;
-      isActive?: boolean;
-      newPassword?: string;
-    }
-  ) => {
-    await apiFetch(`/api/accounts/${id}`, {
+  const handleUpdateAccount = async (id: string, payload: UpdateAccountPayload) => {
+    const res = await apiFetch<{ account?: UserAccount }>(`/api/accounts/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+    if (id === currentUser.id && res.account) {
+      setCurrentUser(res.account);
+      await refreshSchoolData(res.account);
+      return;
+    }
     await refreshSchoolData(currentUser);
   };
 
@@ -289,15 +301,55 @@ export default function App() {
   };
 
   // Domain action handlers (server-enforced + DB persisted)
-  const handleAddStudent = async (studentData: Omit<Student, 'id'>) => {
+  const handleAddStudent = async (
+    studentData: Omit<Student, 'id'> & {
+      password: string;
+      parentEmail?: string;
+      parentPassword?: string;
+    }
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
     try {
       await apiFetch('/api/students', {
         method: 'POST',
         body: JSON.stringify(studentData),
       });
       await refreshSchoolData(currentUser);
+      return { ok: true };
     } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not enroll student.';
       showError(err);
+      return { ok: false, error: message };
+    }
+  };
+
+  const handleUpdateStudent = async (
+    id: string,
+    payload: {
+      studentCode?: string;
+      fullName: string;
+      email: string;
+      gradeLevel: string;
+      section: string;
+      stream?: '' | 'Natural Science' | 'Social Science';
+      guardianName: string;
+      guardianPhone: string;
+      gpa: number;
+      status: StudentStatus;
+      newPassword?: string;
+    }
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    if (!perms.canManageStudents) return { ok: false, error: 'Not permitted.' };
+    try {
+      await apiFetch(`/api/students/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      await refreshSchoolData(currentUser);
+      return { ok: true };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not update student.';
+      showError(err);
+      return { ok: false, error: message };
     }
   };
 
@@ -324,16 +376,21 @@ export default function App() {
     }
   };
 
-  const handleAddTeacher = async (teacherData: Omit<Teacher, 'id'>) => {
-    if (!perms.canManageTeachers) return;
+  const handleAddTeacher = async (
+    teacherData: Omit<Teacher, 'id'> & { password?: string }
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    if (!perms.canManageTeachers) return { ok: false, error: 'Not permitted.' };
     try {
       await apiFetch('/api/teachers', {
         method: 'POST',
         body: JSON.stringify(teacherData),
       });
       await refreshSchoolData(currentUser);
+      return { ok: true };
     } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not add teacher.';
       showError(err);
+      return { ok: false, error: message };
     }
   };
 
@@ -347,6 +404,31 @@ export default function App() {
       await refreshSchoolData(currentUser);
     } catch (err) {
       showError(err);
+    }
+  };
+
+  const handleAddCoursesBulk = async (
+    items: Array<Omit<SchoolClass, 'id'>>
+  ): Promise<
+    | { ok: true; createdCount: number; skipped: Array<{ code: string; reason: string }> }
+    | { ok: false; error: string }
+  > => {
+    if (!perms.canManageClasses) return { ok: false, error: 'Not permitted.' };
+    try {
+      const res = await apiFetch<{
+        createdCount: number;
+        skipped: Array<{ code: string; reason: string }>;
+      }>('/api/classes/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ items }),
+      });
+      await refreshSchoolData(currentUser);
+      return { ok: true, createdCount: res.createdCount, skipped: res.skipped ?? [] };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Could not add subject to selected classes.';
+      showError(err);
+      return { ok: false, error: message };
     }
   };
 
@@ -439,6 +521,35 @@ export default function App() {
     }
   };
 
+  const handleAutoAssignWeeklySchedule = async (options: {
+    periodsPerClass: number;
+    onlyUnscheduled: boolean;
+    autoAssignTeachers: boolean;
+  }): Promise<{
+    createdCount: number;
+    updatedTeachersCount: number;
+    scheduledClassesCount: number;
+    skippedClasses: Array<{ code: string; name: string; reason: string }>;
+  } | null> => {
+    if (!perms.canManageWeeklySchedule) return null;
+    try {
+      const result = await apiFetch<{
+        createdCount: number;
+        updatedTeachersCount: number;
+        scheduledClassesCount: number;
+        skippedClasses: Array<{ code: string; name: string; reason: string }>;
+      }>('/api/weekly-schedule/auto-assign', {
+        method: 'POST',
+        body: JSON.stringify(options),
+      });
+      await refreshSchoolData(currentUser);
+      return result;
+    } catch (err) {
+      showError(err);
+      return null;
+    }
+  };
+
   const handleSetAttendance = async (
     studentId: string,
     classCode: string,
@@ -479,6 +590,28 @@ export default function App() {
     } catch (err) {
       showError(err);
       await refreshSchoolData(currentUser);
+    }
+  };
+
+  const handleAddGrade = async (payload: {
+    studentId: string;
+    subject: string;
+    term: string;
+    midterm: number;
+    finalExam: number;
+    coursework: number;
+  }): Promise<boolean> => {
+    if (!perms.canEditGrades) return false;
+    try {
+      await apiFetch('/api/grades', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      await refreshSchoolData(currentUser);
+      return true;
+    } catch (err) {
+      showError(err);
+      return false;
     }
   };
 
@@ -644,6 +777,23 @@ export default function App() {
     if (!perms.canManageHolidays) return;
     try {
       await apiFetch(`/api/holidays/${holidayId}`, { method: 'PATCH' });
+      await refreshSchoolData(currentUser);
+    } catch (err) {
+      showError(err);
+    }
+  };
+
+  const handleUpdateHolidayRestDays = async (
+    holidayId: string,
+    restDaysBefore: number,
+    restDaysAfter: number
+  ) => {
+    if (!perms.canManageHolidays) return;
+    try {
+      await apiFetch(`/api/holidays/${holidayId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ restDaysBefore, restDaysAfter }),
+      });
       await refreshSchoolData(currentUser);
     } catch (err) {
       showError(err);
@@ -969,6 +1119,8 @@ export default function App() {
               currentUser={currentUser}
               accounts={accounts}
               students={db.students}
+              teachers={db.teachers}
+              parents={db.parents}
               onCreateAccount={handleCreateAccount}
               onUpdateAccount={handleUpdateAccount}
               onDeleteAccount={handleDeleteAccount}
@@ -979,11 +1131,18 @@ export default function App() {
             <CoursesView
               classes={db.classes}
               teachers={db.teachers}
+              userRole={currentUser.role}
+              studentClassLabel={
+                currentUser.role === 'student' && db.students[0]
+                  ? `${db.students[0].gradeLevel} · ${db.students[0].section}`
+                  : undefined
+              }
               canManageClasses={perms.canManageClasses}
               canDeleteClasses={perms.canDeleteClasses}
               canUpdateProgress={perms.canManageClasses || currentUser.role === 'teacher'}
               canViewTeacherProfiles={perms.navSections.includes('teachers')}
               onAddCourse={handleAddCourse}
+              onAddCoursesBulk={handleAddCoursesBulk}
               onUpdateProgress={handleUpdateCourseProgress}
               onUpdateCourse={handleUpdateCourse}
               onDeleteCourse={handleDeleteCourse}
@@ -1001,6 +1160,7 @@ export default function App() {
               canManageStudents={perms.canManageStudents}
               canDeleteStudents={perms.canDeleteStudents}
               onAddStudent={handleAddStudent}
+              onUpdateStudent={handleUpdateStudent}
               onUpdateStatus={handleUpdateStudentStatus}
               onDeleteStudent={handleDeleteStudent}
               onOpenProfile={handleOpenProfile}
@@ -1013,6 +1173,7 @@ export default function App() {
             <TeachersView
               teachers={db.teachers}
               classes={db.classes}
+              userRole={currentUser.role}
               canManageTeachers={perms.canManageTeachers}
               onAddTeacher={handleAddTeacher}
               onOpenProfile={handleOpenProfile}
@@ -1041,9 +1202,11 @@ export default function App() {
           {activeSection === 'grades' && (
             <GradesView
               students={db.students}
+              classes={db.classes}
               grades={db.grades}
               canEditGrades={perms.canEditGrades}
               onUpdateGrade={handleUpdateGrade}
+              onAddGrade={handleAddGrade}
             />
           )}
 
@@ -1064,9 +1227,16 @@ export default function App() {
               teachers={db.teachers}
               classSchedules={db.classSchedules}
               academicYears={db.academicYears}
+              userRole={currentUser.role}
+              studentClassLabel={
+                currentUser.role === 'student' && db.students[0]
+                  ? `${db.students[0].gradeLevel} · ${db.students[0].section}`
+                  : undefined
+              }
               canManageWeeklySchedule={perms.canManageWeeklySchedule}
               onSaveSlot={handleSaveWeeklySlot}
               onDeleteSlot={handleDeleteWeeklySlot}
+              onAutoAssign={handleAutoAssignWeeklySchedule}
             />
           )}
 
@@ -1080,6 +1250,7 @@ export default function App() {
               onActivateAcademicYear={handleActivateAcademicYear}
               onToggleHolidaySync={handleToggleHolidaySync}
               onToggleHolidayItem={handleToggleHolidayItem}
+              onUpdateHolidayRestDays={handleUpdateHolidayRestDays}
               onSyncHolidaysNow={handleSyncHolidaysNow}
             />
           )}
